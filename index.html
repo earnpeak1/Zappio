@@ -60,6 +60,14 @@ video{width:100%;flex:1;min-height:0;background:#000}
 .callx video{position:absolute;width:1px;height:1px;opacity:0;flex:none}.callx.vid #rv{inset:0;width:100%;height:100%;opacity:1;object-fit:cover;background:none}.callx.vid #lv{right:12px;top:80px;width:110px;height:160px;opacity:1;object-fit:cover;border-radius:14px;z-index:2}
 .callx.vid.live .who .av,.callx.vid.live .who h2{display:none}.callx.vid.live .who{text-shadow:0 1px 4px #000}
 .callx.mini{inset:0 0 auto;height:44px;background:#14843a;justify-content:center}.callx.mini>header,.callx.mini>.cbar,.callx.mini .av{display:none}.callx.mini .who{margin:0;display:flex;gap:10px;align-items:center;flex:none}.callx.mini h2,.callx.mini p{font-size:15px;margin:0;color:#fff}.callx.mini.vid video{opacity:0;width:1px;height:1px}.callx.mini.vid.live .who h2{display:block}
+.chat .bar{position:relative}.chat .bar .neon{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .15s}.chat .bar .neon.hold{transform:scale(1.4)}
+#rb{flex:1;min-width:0;height:50px;display:flex;align-items:center;gap:10px;background:var(--in);border-radius:26px;padding:0 14px}#rb .dot{color:#e53945;animation:bl 1s infinite}#rb .hint{flex:1;text-align:center;color:var(--sub);font-size:14px}#rb button{color:#e53945;padding:6px}@keyframes bl{50%{opacity:.3}}
+#lk{position:absolute;right:8px;bottom:80px;width:46px;padding:12px 0;border-radius:23px;background:var(--in);color:var(--sub);text-align:center;box-shadow:0 2px 8px #0004}
+.vn{display:flex;align-items:center;gap:8px;width:236px;max-width:100%;padding:4px 0}.vn button{padding:2px;flex:none;color:var(--sub)}.vn .pl svg{width:30px;height:30px;fill:currentColor}
+.vn .av{width:36px;height:36px}.wv{flex:1;min-width:0;overflow:hidden;display:flex;align-items:center;gap:1px;height:30px}.wv i{flex:1;min-width:2px;border-radius:2px;background:var(--sub);opacity:.45}.wv i.p{background:#34b7f1;opacity:1}
+.vn .vt{display:block;font-size:11px;color:var(--sub);min-width:30px}.vn .sp{font-size:11px;font-weight:700;border-radius:10px;background:#0000001a;padding:3px 6px}
+#pr.act,.ln small.act{color:#1fa855}#pr.act svg,.ln small.act svg{width:14px;height:14px}
+.crow{display:flex;gap:12px;align-items:center;padding:8px}.crow button{color:var(--mu);padding:8px}.clr{align-self:flex-end;color:#e53945!important;padding:6px 10px}
 </style></head><body><div id="app"></div>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -68,7 +76,7 @@ video{width:100%;flex:1;min-height:0;background:#000}
 firebase.initializeApp({apiKey:"AIzaSyCHMR5QJ6d9IXjBJ3tx101b_9Tuj8-JIIw",authDomain:"zappio-c40b6.firebaseapp.com",projectId:"zappio-c40b6",appId:"1:918616732914:web:c1710d32e502c241250c6b"});
 const auth=firebase.auth(),db=firebase.firestore(),FV=firebase.firestore.FieldValue,app=document.getElementById('app');
 const $=s=>app.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const P={group:'M12 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6M6 20c0-8 12-8 12 0M5 8a2 2 0 1 0 0 4M19 8a2 2 0 1 1 0 4M2 19c0-3 1-5 4-5M22 19c0-3-1-5-4-5',link:'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',warn:'M12 3L2 21h20zM12 10v5M12 18h.01',dots:'M12 5h.01M12 12h.01M12 19h.01',smile:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 14q4 4 8 0M9 9h.01M15 9h.01',clip:'M20 11l-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 5 5l-9 9a1 1 0 0 1-2-2l8-8',mic:'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',cam:'M3 7h4l2-3h6l2 3h4v13H3zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6',stop:'M6 6h12v12H6z',chat:'M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z',status:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8v8M8 12h8',call:'M5 3h4l2 5-3 2a13 13 0 0 0 6 6l2-3 5 2v4c0 1-1 2-2 2C10 21 3 14 3 5c0-1 1-2 2-2z',video:'M3 6h12v12H3zM15 10l6-4v12l-6-4',set:'M4 7h16M4 17h16M9 4v6M15 14v6',back:'M19 12H5M11 6l-6 6 6 6',send:'M3 3l18 9-18 9 3-9zM6 12h15',img:'M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 6',one:'M5 12l5 5L20 7',two:'M2 12l5 5L17 7M12 16l1 1L23 7',block:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M6 6l12 12',key:'M8 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 13h10M19 13v4',lock:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',pin:'M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11zM12 8v4',list:'M7 3h14v14H7zM3 7v14h14M14 8a2 2 0 1 0 0 .1M11 14c1-3 5-3 6 0',art:'M12 3a9 9 0 1 0 0 18c3 0 0-4 3-4h3c5 0 3-14-6-14M7 11h.1M10 7h.1M15 7h.1',cast:'M3 4h18v13H9l-5 4v-4H3zM8 10h.1M12 8c2 1 2 3 0 5M15 7c3 2 3 5 0 7',cal:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4',bell:'M6 17V10a6 6 0 0 1 12 0v7l2 2H4zM10 22h4',data:'M12 3a9 9 0 1 0 9 9M12 12V3',help:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9 9c1-3 7-2 5 1l-2 2v2M12 17h.1',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21c1-8 15-8 16 0',find:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2'};
+const P={trash:'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6',play:'M7 4l13 8-13 8z',pause:'M7 5h3v14H7zM14 5h3v14h-3z',group:'M12 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6M6 20c0-8 12-8 12 0M5 8a2 2 0 1 0 0 4M19 8a2 2 0 1 1 0 4M2 19c0-3 1-5 4-5M22 19c0-3-1-5-4-5',link:'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',warn:'M12 3L2 21h20zM12 10v5M12 18h.01',dots:'M12 5h.01M12 12h.01M12 19h.01',smile:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 14q4 4 8 0M9 9h.01M15 9h.01',clip:'M20 11l-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 5 5l-9 9a1 1 0 0 1-2-2l8-8',mic:'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',cam:'M3 7h4l2-3h6l2 3h4v13H3zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6',stop:'M6 6h12v12H6z',chat:'M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z',status:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8v8M8 12h8',call:'M5 3h4l2 5-3 2a13 13 0 0 0 6 6l2-3 5 2v4c0 1-1 2-2 2C10 21 3 14 3 5c0-1 1-2 2-2z',video:'M3 6h12v12H3zM15 10l6-4v12l-6-4',set:'M4 7h16M4 17h16M9 4v6M15 14v6',back:'M19 12H5M11 6l-6 6 6 6',send:'M3 3l18 9-18 9 3-9zM6 12h15',img:'M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 6',one:'M5 12l5 5L20 7',two:'M2 12l5 5L17 7M12 16l1 1L23 7',block:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M6 6l12 12',key:'M8 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 13h10M19 13v4',lock:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',pin:'M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11zM12 8v4',list:'M7 3h14v14H7zM3 7v14h14M14 8a2 2 0 1 0 0 .1M11 14c1-3 5-3 6 0',art:'M12 3a9 9 0 1 0 0 18c3 0 0-4 3-4h3c5 0 3-14-6-14M7 11h.1M10 7h.1M15 7h.1',cast:'M3 4h18v13H9l-5 4v-4H3zM8 10h.1M12 8c2 1 2 3 0 5M15 7c3 2 3 5 0 7',cal:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4',bell:'M6 17V10a6 6 0 0 1 12 0v7l2 2H4zM10 22h4',data:'M12 3a9 9 0 1 0 9 9M12 12V3',help:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9 9c1-3 7-2 5 1l-2 2v2M12 17h.1',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21c1-8 15-8 16 0',find:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2'};
 const ic=n=>`<svg viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
 const pic=s=>typeof s==='string'&&s.startsWith('data:image/')?esc(s):'';
 const av=u=>pic(u.dp)?`<img class="av" alt="" src="${pic(u.dp)}">`:`<span class="av">${esc((u.name||'?')[0].toUpperCase())}</span>`;
@@ -113,8 +121,11 @@ const short=t=>{const d=new Date(t),n=new Date();return d.toDateString()===n.toD
 const isAdmin=(g,u)=>g.owner===u||(g.admins||[]).includes(u);
 const info=id=>G[id]||users[id]||{name:'User'};
 const inChat=(m,id)=>G[id]?m.to===id:!m.g&&m.p.includes(id);
+let actAt={},myAct=null,player=null;
+function setAct(k,to){if(!me)return;const now=Date.now();if(k){if(myAct&&myAct.k===k&&myAct.to===to&&now-myAct.at<3000)return;myAct={k,to,at:now}}else{if(!myAct)return;myAct=null}mine().set({act:myAct},{merge:true}).catch(()=>{})}
+function activity(c){const g=G[c];for(const i of g?g.members:[c]){const u=users[i];if(i===me||!u?.act||u.act.to!==(g?c:me)||Date.now()-(actAt[i]||0)>7000)continue;return (g?esc(u.name)+' ':'')+(u.act.k==='voice'?ic('mic')+' recording voice...':'typing...')}return ''}
 function watch(id){if(watched[id])return;const redraw=()=>{list();if(open)head();refresh()};
-watched[id]=[db.collection('users').doc(id).onSnapshot(d=>{if(!d.exists)return;users[id]=d.data();if(id===me){my=users[me];my.light??=true;app.className=my.light?'light':'';(my.contacts||[]).forEach(watch)}redraw()},fail),db.collection('status').doc(id).onSnapshot(d=>{if(d.exists)stats[id]=d.data();redraw()},()=>{})]}
+watched[id]=[db.collection('users').doc(id).onSnapshot(d=>{if(!d.exists)return;const old=users[id],n=d.data();if(old&&n.act&&n.act.at!==old.act?.at){actAt[id]=Date.now();setTimeout(()=>{list();head()},7500)}users[id]=n;if(id===me){my=users[me];my.light??=true;app.className=my.light?'light':'';(my.contacts||[]).forEach(watch)}redraw()},fail),db.collection('status').doc(id).onSnapshot(d=>{if(d.exists)stats[id]=d.data();redraw()},()=>{})]}
 function list(){const box=$('#list');if(!box)return;
 if(tab==='chats'){const last=id=>msgs.filter(m=>inChat(m,id)).at(-1),mineC=my.contacts||[];
 const req=[...new Set(msgs.filter(m=>!m.g&&m.to===me&&!mineC.includes(m.from)).map(m=>m.from))];req.forEach(watch);
@@ -122,7 +133,7 @@ const unseen=i=>msgs.filter(m=>inChat(m,i)&&m.from!==me&&!m.read).length,all=[..
 const item=i=>{const u=info(i),l=last(i),n=unseen(i);if(!(u.name||'').toLowerCase().includes(find.toLowerCase())||flt==='Unread'&&!n||flt==='Favorites'&&!(my.fav||[]).includes(i)||flt==='Groups'&&!G[i])return '';
 const tick=l&&l.from===me&&!G[i]?`<span class="tick ${l.st===2?'seen':''}">${l.st?'&#10003;&#10003;':'&#10003;'}</span> `:'';
 const txt=l?tick+(l.aud?ic('mic')+' Voice message':l.img?'&#128247; Photo':esc(l.text)):G[i]?esc(u.type):presence(u);
-return `<button class="row" data-id="${i}">${av(u)}<span class="gr"><span class="ln"><b>${esc(u.name)}</b><small class="${n?'new':''}">${l?short(l.time):''}</small></span><span class="ln"><small>${txt}</small>${n?`<span class="badge">${n}</span>`:''}</span></span></button>`};
+const a=activity(i);return `<button class="row" data-id="${i}">${av(u)}<span class="gr"><span class="ln"><b>${esc(u.name)}</b><small class="${n?'new':''}">${l?short(l.time):''}</small></span><span class="ln"><small class="${a?'act':''}">${a||txt}</small>${n?`<span class="badge">${n}</span>`:''}</span></span></button>`};
 const total=all.filter(unseen).length,nb=app.querySelector('[data-t="chats"]');if(nb){nb.querySelector('.badge')?.remove();if(total)nb.insertAdjacentHTML('beforeend',`<span class="badge">${total}</span>`)}
 box.innerHTML=(all.sort((a,b)=>(last(b)?.time||0)-(last(a)?.time||0)).map(item).join('')||'<small>No chats here yet</small>')+(req.length?`<button class="row" id="mr">${ic('user')}<span class="gr">Message requests</span><span class="badge">${req.length}</span></button>`:'');
 const mr=box.querySelector('#mr');if(mr)mr.onclick=()=>{const r=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><b>Message requests</b></header><main>${req.map(i=>`<button class="row" data-r="${i}">${av(info(i))}<span class="gr"><b>${esc(info(i).name)}</b><small>Open to read and add</small></span></button>`).join('')}</main>`);r.querySelector('#x').onclick=()=>r.remove();r.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{r.remove();chat(b.dataset.r)})};
@@ -134,7 +145,9 @@ const f=v.querySelector('form'),who=b.dataset.id;if(f)f.onsubmit=e=>{e.preventDe
 db.collection('messages').add({p:[me,who],from:me,to:who,text,img:'',st:0,at:FV.serverTimestamp(),q:{n:users[who].name+' • Status',t:'Photo',img:c.toDataURL('image/jpeg',.6)}}).then(()=>{v.remove();tab='chats';shell();chat(who)}).catch(()=>alert('Message not sent'))}})}
 if(tab==='community'){box.innerHTML=Object.keys(G).filter(i=>G[i].type==='community').map(i=>`<button class="row" data-id="${i}">${av(G[i])}<span class="gr"><b>${esc(G[i].name)}</b><small>${G[i].members.length} members</small></span></button>`).join('')||'<small>No communities yet</small>';box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>chat(b.dataset.id))}
 if(tab==='calls'){let h=[];try{h=JSON.parse(localStorage['calls'+me]||'[]')}catch(e){}
-box.innerHTML=h.map(c=>`<div class="row">${ic(c.v?'video':'call')}<span class="gr"><b>${esc(c.name)}</b><small>${c.dir}, ${fmt(c.at)}</small></span></div>`).join('')||'<small>Open a chat to start a call</small>'}}
+box.innerHTML=h.length?'<button class="clr">Clear all history</button>'+h.map((c,i)=>`<div class="crow">${ic(c.v?'video':'call')}<span class="gr"><b>${esc(c.name)}</b><small>${c.dir}, ${fmt(c.at)}</small></span><button data-del="${i}" aria-label="Delete">${ic('trash')}</button></div>`).join(''):'<small>Open a chat to start a call</small>';
+const save=x=>{localStorage['calls'+me]=JSON.stringify(x);list()},c=box.querySelector('.clr');if(c)c.onclick=()=>{if(confirm('Delete all call history?'))save([])};
+box.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(confirm('Delete this call?'))save(h.filter((_,i)=>i!==+b.dataset.del))})}}
 const rand=()=>'ZP-'+Math.random().toString(36).slice(2,8).toUpperCase().padEnd(6,'7');
 async function makeCode(){if(my.code)return;for(let i=0;i<5;i++){const code=rand();try{await db.collection('codes').doc(code).set({uid:me});await mine().update({code});return}catch(e){if(i===4)fail(e)}}}
 function form(title,html,done){const v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><b>${title}</b></header><main><form class="form">${html}<button class="neon">Done</button></form></main>`);v.querySelector('#x').onclick=()=>v.remove();v.querySelector('form').onsubmit=async e=>{e.preventDefault();try{if(await done(v)!==false)v.remove()}catch(x){fail(x)}}}
@@ -185,37 +198,65 @@ v.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const k=b.dataset.a;if(
 
 function sheet(h){const s=document.createElement('section');s.className='sheet';s.innerHTML=h;app.append(s);return s}
 
-function chat(id){open=id;reply=null;const g=G[id],fresh=msgs.filter(m=>inChat(m,id)&&m.from!==me&&!m.read);unread={id:fresh[0]?.id,n:fresh.length};
-const v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><span id="dp"></span><span class="gr"><b id="who"></b><small id="pr"></small></span>${g?'':`<button id="vd" aria-label="Video call">${ic('video')}</button><button id="vc" aria-label="Voice call">${ic('call')}</button><button id="mn" aria-label="More options">${ic('dots')}</button><div class="menu" id="menu" hidden><button id="ad">Add to my chats</button><button id="bl">Block or unblock</button></div>`}</header><div class="msgs"></div><button id="rq" class="row" hidden></button><div class="emo" hidden>${['😀','😂','😍','😊','😎','😢','😡','🙏','👍','👌','👏','💪','❤️','🔥','🎉','🤝'].map(e=>`<button type="button">${e}</button>`).join('')}</div><form class="bar"><div class="pill"><button type="button" id="em" aria-label="Emoji">${ic('smile')}</button><input id="tx" placeholder="Message" autocomplete="off">${file('ph',ic('clip'))}${file('cm',ic('cam'))}</div><button class="neon" id="go" aria-label="Send or record">${ic('mic')}</button></form>`);
+function chat(id){open=id;reply=null;if(G[id])G[id].members.forEach(watch);else watch(id);const g=G[id],fresh=msgs.filter(m=>inChat(m,id)&&m.from!==me&&!m.read);unread={id:fresh[0]?.id,n:fresh.length};
+const v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><span id="dp"></span><span class="gr"><b id="who"></b><small id="pr"></small></span>${g?'':`<button id="vd" aria-label="Video call">${ic('video')}</button><button id="vc" aria-label="Voice call">${ic('call')}</button><button id="mn" aria-label="More options">${ic('dots')}</button><div class="menu" id="menu" hidden><button id="ad">Add to my chats</button><button id="bl">Block or unblock</button></div>`}</header><div class="msgs"></div><button id="rq" class="row" hidden></button><div class="emo" hidden>${['😀','😂','😍','😊','😎','😢','😡','🙏','👍','👌','👏','💪','❤️','🔥','🎉','🤝'].map(e=>`<button type="button">${e}</button>`).join('')}</div><form class="bar"><div id="rb" hidden></div><div id="lk" hidden>${ic('lock')}<br>&#8963;</div><div class="pill"><button type="button" id="em" aria-label="Emoji">${ic('smile')}</button><input id="tx" placeholder="Message" autocomplete="off">${file('ph',ic('clip'))}${file('cm',ic('cam'))}</div><button type="button" class="neon" id="go" aria-label="Send or record">${ic('mic')}</button></form>`);
 v.classList.add('chat');
 const q=x=>v.querySelector(x);
 if(g&&g.type==='community'&&!isAdmin(g,me))q('form').hidden=true;
 [q('#dp'),q('header .gr')].forEach(e=>{e.style.cursor='pointer';e.onclick=()=>details(id)});
 const send=extra=>{const m={p:g?G[id].members:[me,id],from:me,to:id,text:'',img:'',st:0,at:FV.serverTimestamp(),...extra};if(g){m.g=true;m.n=my.name}else if(!(my.contacts||[]).includes(id))mine().update({contacts:FV.arrayUnion(id)});if(reply){m.q=reply;reply=null;q('#rq').hidden=true}db.collection('messages').add(m).catch(()=>alert('Message not sent'))};
-q('#x').onclick=()=>{open=null;if(rec){rec.cancel=true;rec.stop()}v.remove();list()};
-q('#tx').oninput=()=>q('#go').innerHTML=ic(q('#tx').value?'send':'mic');
-q('#rq').onclick=()=>{reply=null;q('#rq').hidden=true};
-q('form').onsubmit=async e=>{e.preventDefault();const t=q('#tx').value.trim();if(rec)return rec.stop();
-if(t){q('#tx').value='';q('#go').innerHTML=ic('mic');return send({text:t})}
-try{const st=await navigator.mediaDevices.getUserMedia({audio:true}),r=new MediaRecorder(st,{audioBitsPerSecond:24000}),parts=[];rec=r;r.ondataavailable=x=>parts.push(x.data);
-const limit=setTimeout(()=>r.state==='recording'&&r.stop(),60000);
-r.onstop=()=>{clearTimeout(limit);st.getTracks().forEach(x=>x.stop());rec=null;q('#go').innerHTML=ic('mic');if(r.cancel)return;const f=new FileReader();f.onload=()=>send({aud:f.result});f.readAsDataURL(new Blob(parts,{type:r.mimeType}))};
-r.start();q('#go').innerHTML=ic('stop')}catch(x){alert('Microphone not available')}};
-q('#em').onclick=()=>q('.emo').hidden=!q('.emo').hidden;
+q('#x').onclick=()=>{open=null;rec?.stop(false);setAct(null);stopVoice();v.remove();list()};
+let idle;q('#tx').oninput=()=>{const t=q('#tx').value;q('#go').innerHTML=ic(t?'send':'mic');clearTimeout(idle);if(t){setAct('typing',id);idle=setTimeout(()=>setAct(null),4000)}else setAct(null)};
+  q('#rq').onclick=()=>{reply=null;q('#rq').hidden=true};
+q('form').onsubmit=e=>{e.preventDefault();const t=q('#tx').value.trim();if(!t)return;clearTimeout(idle);setAct(null);q('#tx').value='';q('#go').innerHTML=ic('mic');send({text:t})};
+  recorder(v,id,send);
+  q('#em').onclick=()=>q('.emo').hidden=!q('.emo').hidden;
 v.querySelectorAll('.emo button').forEach(b=>b.onclick=()=>{q('#tx').value+=b.textContent;q('#tx').oninput()});
 ['#ph','#cm'].forEach(x=>photo(q(x),700,img=>send({img})));q('#cm').setAttribute('capture','environment');
 if(!g){q('#vc').onclick=()=>call(id,false);q('#vd').onclick=()=>call(id,true);
 q('#mn').onclick=()=>{q('#ad').hidden=(my.contacts||[]).includes(id);q('#menu').hidden=!q('#menu').hidden};
 q('#ad').onclick=()=>{q('#menu').hidden=true;mine().update({contacts:FV.arrayUnion(id)}).catch(fail)};
 q('#bl').onclick=()=>{q('#menu').hidden=true;toggleBlock(id)}}
-q('.msgs').onclick=e=>{const b=e.target.closest('[data-m]');if(!b||e.target.closest('audio'))return;const m=msgs.find(x=>x.id===b.dataset.m);reply={n:m.from===me?my.name:m.n||info(id).name,t:(m.text||(m.aud?'Voice note':'Photo')).slice(0,80)};q('#rq').textContent='Replying: '+reply.t+' (tap to cancel)';q('#rq').hidden=false};
+q('.msgs').onclick=e=>{const b=e.target.closest('[data-m]');if(!b||e.target.closest('.vn'))return;const m=msgs.find(x=>x.id===b.dataset.m);reply={n:m.from===me?my.name:m.n||info(id).name,t:(m.text||(m.aud?'Voice note':'Photo')).slice(0,80)};q('#rq').textContent='Replying: '+reply.t+' (tap to cancel)';q('#rq').hidden=false};
 head();thread()}
-function head(){if(!$('#who'))return;const u=info(open);$('#who').textContent=u.name;$('#dp').innerHTML=av(u);$('#pr').textContent=G[open]?(u.type==='community'?'Code: '+u.code+', ':'')+u.members.length+' members':presence(u)}
+function recorder(v,id,send){const q=x=>v.querySelector(x),go=q('#go');let x0=0,y0=0,upAt=0,hold,pressed=false;
+const ui=on=>{q('.pill').hidden=on;q('#rb').hidden=!on;q('#lk').hidden=!on;go.classList.toggle('hold',on);go.innerHTML=ic(on?'mic':q('#tx').value?'send':'mic')};
+async function begin(){const r=rec={locked:false,done:false,levels:[]};
+r.stop=ok=>{if(r.done)return;r.done=true;r.ok=ok;clearInterval(r.timer);r.ctx?.close();if(rec===r)rec=null;setAct(null);ui(false);if(r.mr&&r.mr.state!=='inactive')r.mr.stop()};
+ui(true);q('#rb').innerHTML='<span class="dot">'+ic('mic')+'</span><span class="tm">0:00</span><span class="hint">&#8249; Slide to cancel</span>';
+try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const off=()=>st.getTracks().forEach(t=>t.stop());if(r.done)return off();
+const mr=r.mr=new MediaRecorder(st,{audioBitsPerSecond:24000}),parts=[];let an,buf,t0=Date.now();
+try{r.ctx=new AudioContext();an=r.ctx.createAnalyser();an.fftSize=256;r.ctx.createMediaStreamSource(st).connect(an);buf=new Uint8Array(an.fftSize)}catch(e){an=null}
+mr.ondataavailable=e=>parts.push(e.data);
+mr.onstop=()=>{off();const dur=Math.round((Date.now()-t0)/1000);if(!r.ok||dur<1)return;const L=r.levels,wave=Array.from({length:32},(_,i)=>{const a=L.slice(Math.floor(i*L.length/32),Math.floor((i+1)*L.length/32)+1);return Math.max(8,...a)}),top=Math.max(...wave);
+const f=new FileReader();f.onload=()=>send({aud:f.result,dur,wave:wave.map(n=>Math.max(10,Math.round(n/top*100)))});f.readAsDataURL(new Blob(parts,{type:mr.mimeType}))};
+mr.start();r.timer=setInterval(()=>{if(!v.isConnected)return r.stop(false);const s=Math.floor((Date.now()-t0)/1000);const tm=q('#rb .tm');if(tm)tm.textContent=clock(s);if(an){an.getByteTimeDomainData(buf);r.levels.push(Math.max(...buf.map(n=>Math.abs(n-128))))}setAct('voice',id);if(s>=60)r.stop(true)},100);setAct('voice',id)}
+catch(e){r.stop(false);alert('Microphone not available. Allow mic permission for this site.')}}
+function lock(){rec.locked=true;q('#lk').hidden=true;go.classList.remove('hold');go.innerHTML=ic('send');q('#rb .hint').textContent='Recording (locked)';q('#rb').insertAdjacentHTML('beforeend','<button type="button" class="del" aria-label="Delete recording">'+ic('trash')+'</button>');q('#rb .del').onclick=()=>rec?.stop(false)}
+go.oncontextmenu=e=>e.preventDefault();
+go.onpointerdown=e=>{if(q('#tx').value||rec)return;e.preventDefault();x0=e.clientX;y0=e.clientY;pressed=true;try{go.setPointerCapture(e.pointerId)}catch(x){}hold=setTimeout(()=>{hold=null;begin()},250)};
+go.onpointermove=e=>{if(!rec||rec.locked)return;if(y0-e.clientY>70)lock();else if(x0-e.clientX>90){upAt=Date.now();rec.stop(false)}};
+go.onpointerup=()=>{const mine=pressed;pressed=false;if(!mine)return;if(hold){clearTimeout(hold);hold=null;upAt=Date.now();return alert('Press and hold the mic to record')}if(rec&&!rec.locked){upAt=Date.now();rec.stop(true)}else upAt=Date.now()};
+go.onpointercancel=()=>{pressed=false;clearTimeout(hold);hold=null;if(rec&&!rec.locked)rec.stop(false)};
+go.onclick=()=>{if(Date.now()-upAt<400)return;if(rec){if(rec.locked)rec.stop(true)}else if(q('#tx').value.trim())q('form').requestSubmit()}}
+const clock=s=>(s/60|0)+':'+String(s%60|0).padStart(2,'0');
+function voice(m,own){const w=Array.isArray(m.wave)?m.wave.slice(0,32):Array.from({length:32},(_,i)=>20+(i*37+m.id.charCodeAt(i%m.id.length)*13)%75);
+return `<div class="vn" data-v="${m.id}">${av(own?my:users[m.from]||{name:m.n})}<button type="button" class="pl" aria-label="Play voice message">${ic('play')}</button><span class="gr"><span class="wv">${w.map(n=>`<i style="height:${Math.min(100,Math.max(10,Number(n)||10))}%"></i>`).join('')}</span><span class="vt" data-d="${Number(m.dur)||0}">${m.dur?clock(Number(m.dur)):'0:00'}</span></span><button type="button" class="sp" hidden>1x</button></div>`}
+function paint(){app.querySelectorAll('.vn').forEach(b=>{const on=player&&player.id===b.dataset.v,a=on&&player.a,t=b.querySelector('.vt'),d=Number(t.dataset.d)||(a&&isFinite(a.duration)?a.duration:0),p=a&&d?a.currentTime/d:0;
+const icon=on&&!a.paused?'pause':'play',pl=b.querySelector('.pl');if(pl.dataset.i!==icon){pl.dataset.i=icon;pl.innerHTML=ic(icon)}
+b.querySelectorAll('.wv i').forEach((x,i,l)=>x.classList.toggle('p',p>0&&i/l.length<p));t.textContent=clock(a&&a.currentTime?a.currentTime:d);const sp=b.querySelector('.sp');sp.hidden=!on;if(on)sp.textContent=a.playbackRate+'x'})}
+function stopVoice(){player?.a.pause();player=null}
+app.addEventListener('click',e=>{const b=e.target.closest('.vn');if(!b)return;const m=msgs.find(x=>x.id===b.dataset.v);if(!m||!String(m.aud).startsWith('data:audio/'))return;
+if(e.target.closest('.sp')){if(player)player.a.playbackRate={1:1.5,1.5:2,2:1}[player.a.playbackRate]||1;return paint()}
+if(!e.target.closest('.pl,.wv'))return;if(player?.id!==m.id){stopVoice();const a=new Audio(m.aud);player={id:m.id,a};a.ontimeupdate=a.onplay=a.onpause=paint;a.onended=()=>{player=null;paint()}}
+const a=player.a,w=e.target.closest('.wv');if(w){const d=m.dur||a.duration;if(isFinite(d)){const r=w.getBoundingClientRect();a.currentTime=(e.clientX-r.left)/r.width*d}}
+if(w||a.paused)a.play().catch(()=>alert('Could not play this voice message'));else a.pause()});
+function head(){if(!$('#who'))return;const u=info(open);$('#who').textContent=u.name;$('#dp').innerHTML=av(u);const a=activity(open),p=$('#pr');p.className=a?'act':'';if(a)p.innerHTML=a;else p.textContent=G[open]?(u.type==='community'?'Code: '+u.code+', ':'')+u.members.length+' members':presence(u)}
 function thread(){const box=$('.msgs');if(!box||!open)return;let day='';
 let prev='';const yest=new Date(Date.now()-864e5).toDateString();
 box.innerHTML=msgs.filter(m=>inChat(m,open)).map(m=>{const d=new Date(m.time).toDateString(),newDay=d!==day,sep=(newDay?`<span class="day">${d===new Date().toDateString()?'Today':d===yest?'Yesterday':esc(d)}</span>`:'')+(m.id===unread.id?`<span class="unread">${unread.n} unread message${unread.n>1?'s':''}</span>`:'');day=d;const own=m.from===me,tail=sep||prev!==m.from;prev=m.from;
-return sep+`<div class="m ${own?'me':''} ${tail?'tail':''}" data-m="${m.id}">${m.g&&!own?`<b class="name">${esc(m.n)}</b>`:''}${m.q?`<div class="quote"><span><b>${esc(m.q.n)}</b><small>${esc(m.q.t)}</small></span>${pic(m.q.img)?`<img alt="" src="${pic(m.q.img)}">`:''}</div>`:''}${pic(m.img)?`<img alt="Photo" src="${pic(m.img)}">`:String(m.aud||'').startsWith('data:audio/')?`<audio controls src="${esc(m.aud)}"></audio>`:esc(m.text)}<small class="time">${new Date(m.time).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})} ${own?`<span class="tick ${m.st===2?'seen':''}">${ic(m.pending?'clock':m.st?'two':'one')}</span>`:''}</small></div>`}).join('');
-box.scrollTop=box.scrollHeight;mark()}
+return sep+`<div class="m ${own?'me':''} ${tail?'tail':''}" data-m="${m.id}">${m.g&&!own?`<b class="name">${esc(m.n)}</b>`:''}${m.q?`<div class="quote"><span><b>${esc(m.q.n)}</b><small>${esc(m.q.t)}</small></span>${pic(m.q.img)?`<img alt="" src="${pic(m.q.img)}">`:''}</div>`:''}${pic(m.img)?`<img alt="Photo" src="${pic(m.img)}">`:String(m.aud||'').startsWith('data:audio/')?voice(m,own):esc(m.text)}<small class="time">${new Date(m.time).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})} ${own?`<span class="tick ${m.st===2?'seen':''}">${ic(m.pending?'clock':m.st?'two':'one')}</span>`:''}</small></div>`}).join('');
+box.scrollTop=box.scrollHeight;paint();mark()}
 
 function mark(){msgs.forEach(m=>{if(m.g&&(m.from===me||(open===m.to&&!document.hidden)))m.read=true;if(m.to!==me)return;const see=open===m.from&&!document.hidden;if(see)m.read=true;
 const st=see&&!my.noReceipt?2:1;if(m.st<st)db.collection('messages').doc(m.id).update({st}).catch(()=>{})});
@@ -262,6 +303,7 @@ function log(name,v,dir){try{const k='calls'+me,h=JSON.parse(localStorage[k]||'[
 const TURN={username:'fed8d09c632908f4fbfe3046',credential:'sU4494g1EBSssgh+'};
 const iceServers=()=>[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.relay.metered.ca:80'},...(TURN.username?[{urls:['turn:global.relay.metered.ca:80','turn:global.relay.metered.ca:80?transport=tcp','turn:global.relay.metered.ca:443','turns:global.relay.metered.ca:443?transport=tcp'],...TURN}]:[])];
 let callTimer,ringTimeout;
+const callFail=e=>e.name==='NotAllowedError'?alert('Camera/Microphone ki permission band hai. Browser settings mein is site ko Allow karein, phir dobara call karein.'):fail(e);
 function callState(t){const e=callUI?.querySelector('.cst');if(e)e.textContent=t}
 function hang(ref){if(callUnsub)callUnsub();callUnsub=null;clearInterval(callTimer);clearTimeout(ringTimeout);pc?.close();stream?.getTracks().forEach(t=>t.stop());callUI?.remove();pc=stream=callUI=null;ref?.delete().catch(()=>{})}
 const cbtn=(id,icon,label,cls='')=>`<button class="cb ${cls}" id="${id}"><span>${ic(icon)}</span>${label}</button>`;
@@ -294,7 +336,7 @@ ringTimeout=setTimeout(()=>{if(callUI===ui){hang(ref);alert('No answer')}},60000
 callUnsub=ref.onSnapshot(d=>{if(!d.exists)return hang();const x=d.data();if(x.from!==me)return;
 if(x.answer){clearTimeout(ringTimeout);if(!ui._ans){ui._ans=true;callState('Connecting...');pc.setRemoteDescription(JSON.parse(x.answer)).catch(e=>{hang(ref);fail(e)})}}
 else if(x.ringing)callState('Ringing...')})}
-catch(e){if(callUI===ui){hang(ref);fail(e)}}}
+catch(e){if(callUI===ui){hang(ref);callFail(e)}}}
 async function incoming(d){const ref=d.ref,c=d.data();if(!c){if(callUnsub==null&&callUI)hang();return}
 if(c.answer||pc||callUI||Date.now()-ms(c.at)>60000)return;watch(c.from);
 if(!users[c.from]){try{users[c.from]=(await db.collection('users').doc(c.from).get()).data()}catch(e){}if(pc||callUI)return}
@@ -303,7 +345,7 @@ callScreen(c.from,c.video,'Incoming call...',ref,cbtn('end','call','Decline','en
 ref.update({ringing:true}).catch(()=>{});
 ringTimeout=setTimeout(()=>{if(callUI===ui)hang()},60000);
 ui.querySelector('#acc').onclick=async()=>{clearTimeout(ringTimeout);ui.querySelector('.cbar').innerHTML=controls(c.video);ui.querySelector('#end').onclick=()=>hang(ref);callState('Connecting...');ui.querySelector('#rv').play().catch(()=>{});
-try{await setup(c.video,ref);await pc.setRemoteDescription(JSON.parse(c.offer));const answer=await sdp(await pc.createAnswer());if(callUI===ui)await ref.update({answer})}catch(e){if(callUI===ui){hang(ref);fail(e)}}}}
+try{await setup(c.video,ref);await pc.setRemoteDescription(JSON.parse(c.offer));const answer=await sdp(await pc.createAnswer());if(callUI===ui)await ref.update({answer})}catch(e){if(callUI===ui){hang(ref);callFail(e)}}}}
 
 function start(){let first=true;watch(me);
 unsub=[db.collection('messages').where('p','array-contains',me).onSnapshot({includeMetadataChanges:true},q=>{
@@ -314,8 +356,8 @@ first=false;mark();thread();list()},fail),
 db.collection('groups').where('members','array-contains',me).onSnapshot(q=>{G={};q.forEach(d=>G[d.id]=d.data());mark();list();if(open){head();thread()}refresh()},fail),
 db.collection('calls').doc(me).onSnapshot(incoming,fail)]}
 
-document.addEventListener('visibilitychange',()=>{ping();if(!document.hidden)thread()});
-auth.onAuthStateChanged(async u=>{unsub.forEach(f=>f());unsub=[];Object.values(watched).flat().forEach(f=>f());watched={};G={};stats={};clearInterval(beat);hang();users={};msgs=[];my={};open=null;shown=null;me=u?.uid;
+document.addEventListener('visibilitychange',()=>{ping();if(document.hidden){setAct(null);if(rec&&!rec.locked)rec.stop(false)}if(!document.hidden)thread()});
+auth.onAuthStateChanged(async u=>{unsub.forEach(f=>f());unsub=[];Object.values(watched).flat().forEach(f=>f());watched={};G={};stats={};clearInterval(beat);hang();rec?.stop(false);stopVoice();myAct=null;actAt={};users={};msgs=[];my={};open=null;shown=null;me=u?.uid;
 if(!u)return login();
 try{const d=(await mine().get()).data();if(newName||!d?.name)await mine().set({name:newName||u.email.split('@')[0]},{merge:true});newName='';await ping();my=(await mine().get()).data();my.light??=true;app.className=my.light?'light':'';await makeCode();}catch(e){fail(e)}
 beat=setInterval(()=>{if(!document.hidden)ping();list();if(open)head()},30000);tab='chats';shell();start()});
