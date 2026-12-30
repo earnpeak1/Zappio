@@ -50,7 +50,7 @@ jobs:
                   applicationId 'com.zappio.app'
                   minSdk 24
                   targetSdk 34
-                  versionCode 4
+                  versionCode 6
                   versionName '1.3'
               }
           }
@@ -184,6 +184,43 @@ jobs:
                           ? new String[]{Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}
                           : new String[]{Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.RECORD_AUDIO}, 2);
                   web.addJavascriptInterface(new Object() {
+                      @JavascriptInterface
+                      public boolean setTone(String kind, String data) {
+                          if (Build.VERSION.SDK_INT < 29 || !(kind.equals("ring") || kind.equals("msg"))) return false;
+                          android.content.SharedPreferences p = getSharedPreferences("push", MODE_PRIVATE);
+                          try {
+                              String old = p.getString("uri_" + kind, null);
+                              String uri = null;
+                              if (!data.isEmpty()) {
+                                  android.content.ContentValues v = new android.content.ContentValues();
+                                  v.put("_display_name", "zappio_" + kind + "_" + System.currentTimeMillis() + ".wav");
+                                  v.put("mime_type", "audio/x-wav");
+                                  v.put("relative_path", kind.equals("ring") ? "Ringtones/Zappio" : "Notifications/Zappio");
+                                  v.put(kind.equals("ring") ? "is_ringtone" : "is_notification", 1);
+                                  android.net.Uri u = getContentResolver().insert(
+                                          android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, v);
+                                  try (java.io.OutputStream o = getContentResolver().openOutputStream(u)) {
+                                      o.write(android.util.Base64.decode(data, android.util.Base64.DEFAULT));
+                                  }
+                                  uri = u.toString();
+                              }
+                              NotificationManager nm = getSystemService(NotificationManager.class);
+                              nm.deleteNotificationChannel(p.getString("ch_" + kind, kind));
+                              p.edit().putString("uri_" + kind, uri)
+                                      .putString("ch_" + kind, kind + "_" + System.currentTimeMillis()).apply();
+                              if (old != null) getContentResolver().delete(Uri.parse(old), null, null);
+                              return true;
+                          } catch (Exception e) { return false; }
+                      }
+
+                      @JavascriptInterface
+                      public void secure(boolean on) {
+                          runOnUiThread(() -> {
+                              if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                              else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                          });
+                      }
+
                       @JavascriptInterface
                       public String getToken() {
                           return getSharedPreferences("push", MODE_PRIVATE).getString("token", "");
@@ -422,7 +459,10 @@ jobs:
                   String name = d.containsKey("title") ? d.get("title") : "Zappio";
                   String text = !call ? d.get("body")
                           : "video".equals(d.get("type")) ? "Incoming video call" : "Incoming voice call";
-                  String channel = call ? "ring" : "msg";
+                  String base = call ? "ring" : "msg";
+              android.content.SharedPreferences p = getSharedPreferences("push", MODE_PRIVATE);
+              String channel = p.getString("ch_" + base, base);
+              String tone = p.getString("uri_" + base, null);
                   NotificationManager nm = getSystemService(NotificationManager.class);
                   Notification.Builder b;
                   if (Build.VERSION.SDK_INT >= 26) {
@@ -433,7 +473,10 @@ jobs:
                                   new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
                           c.enableVibration(true);
                       }
-                      nm.createNotificationChannel(c);
+                      if (tone != null) c.setSound(android.net.Uri.parse(tone), new AudioAttributes.Builder()
+                          .setUsage(call ? AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+                                  : AudioAttributes.USAGE_NOTIFICATION).build());
+                  nm.createNotificationChannel(c);
                       b = new Notification.Builder(this, channel);
                   } else {
                       b = new Notification.Builder(this).setPriority(Notification.PRIORITY_MAX)
