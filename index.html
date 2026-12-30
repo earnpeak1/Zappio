@@ -19,12 +19,27 @@ form.auth,.form{display:grid;gap:10px}form.auth{margin:auto;width:100%;padding:2
 .gr{flex:1;min-width:0}small{display:block;color:var(--mu);font-size:12px}
 .av{width:46px;height:46px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--c);border:2px solid var(--l);object-fit:cover;font-weight:700}
 .badge{background:var(--g);color:var(--bg);border-radius:10px;padding:1px 7px;font-size:12px}
-nav{display:flex;border-top:1px solid var(--l)}nav button{flex:1;padding:8px;font-size:11px;color:var(--mu)}nav .on{color:var(--g)}nav svg{display:block;margin:auto}
+nav[hidden]{display:none}nav{display:flex;border-top:1px solid var(--l)}nav button{flex:1;padding:8px;font-size:11px;color:var(--mu)}nav .on{color:var(--g)}nav svg{display:block;margin:auto}
+.set{display:flex;gap:22px;align-items:center;text-align:left;width:100%;padding:14px 10px;flex:none}.set>svg{width:26px;height:26px;color:var(--mu)}.set b{font-weight:500;font-size:17px}.set small{font-size:14px}
+[hidden]{display:none!important}.acts{display:flex;gap:6px}.acts button{flex:1;border:1px solid var(--l);border-radius:20px;padding:8px;font-size:13px}
+.day{align-self:center}.time{text-align:right}
 .sheet{position:absolute;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:2}
-.m{max-width:80%;align-self:flex-start;padding:8px 12px;border-radius:16px;background:var(--c);border:1px solid var(--l);overflow-wrap:anywhere}
-.me{align-self:flex-end;background:#0b4a24;color:#fff}.m img,.big{max-width:100%;border-radius:12px;display:block}
-.tick{color:#aaa}.seen{color:#35c8ff}.tick svg{width:16px;height:16px}
 video{width:100%;flex:1;min-height:0;background:#000}
+.chat{--wa:#efeae2;--top:#fff;--in:#fff;--out:#d9fdd3;--tx:#111b21;--sub:#667781;background:var(--wa) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150' fill='none' stroke='%23998d7a' stroke-opacity='.2' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='22' cy='24' r='11'/%3E%3Cpath d='M17 27q5 4 10 0M70 14l4 9 10 1-8 7 3 10-9-6-9 6 3-10-8-7 10-1zM112 30h26v17h-15l-7 6v-6h-4zM14 76c0-12 17-8 10 3l-10 9-10-9c-7-11 10-15 10-3zM62 68h20v24H62zM82 74c9 0 9 12 0 12M118 82a13 13 0 1 0 14 14M30 118l22 8-22 8 5-8zM88 120q8-12 16 0t16 0M70 140h.1M140 66h.1M46 48h.1'/%3E%3C/svg%3E");color:var(--tx)}
+#app:not(.light) .chat{--wa:#0b141a;--top:#111b21;--in:#202c33;--out:#005c4b;--tx:#e9edef;--sub:#8696a0}
+.chat header{background:var(--top);padding:8px 6px;gap:6px;position:relative;box-shadow:0 1px 2px #0002}.chat header button{color:var(--tx);padding:6px}.chat header .gr b{font-size:18px;font-weight:600}.chat header .av{width:40px;height:40px}.chat small{color:var(--sub)}
+.menu{position:absolute;right:8px;top:52px;background:var(--top);border-radius:12px;box-shadow:0 4px 16px #0004;z-index:5;display:grid;min-width:180px}.chat .menu button{text-align:left;padding:14px 18px}
+.chat .msgs{gap:3px;padding:8px 14px}.m{position:relative;max-width:82%;align-self:flex-start;background:var(--in);color:var(--tx);border-radius:12px;padding:6px 10px;box-shadow:0 1px 1px #0002;overflow-wrap:anywhere;font-size:16px;margin-bottom:3px}
+.m.me{align-self:flex-end;background:var(--out)}.m.tail{border-top-left-radius:0;margin-top:7px}.m.me.tail{border-top-left-radius:12px;border-top-right-radius:0}
+.m.tail::before{content:"";position:absolute;top:0;left:-7px;border-top:9px solid var(--in);border-left:8px solid transparent}.m.me.tail::before{left:auto;right:-7px;border-left:0;border-right:8px solid transparent;border-top-color:var(--out)}
+.m img,.big{max-width:100%;border-radius:10px;display:block}.chat .m .time{float:right;margin:6px 0 -2px 10px;font-size:11px}
+.quote{display:flex;gap:8px;justify-content:space-between;border-left:4px solid #1fa855;background:#0000000f;border-radius:8px;padding:5px 8px;margin-bottom:5px;min-width:160px}.quote b{color:#1fa855;font-size:13px}.quote img{width:48px;height:48px;object-fit:cover}
+.name{display:block;color:#1fa855;font-size:13px}.day,.unread{align-self:center;background:var(--in);color:var(--sub);border-radius:10px;padding:5px 12px;font-size:13px;margin:6px 0;box-shadow:0 1px 1px #0002}
+.tick{color:var(--sub)}.seen{color:#34b7f1}.tick svg{width:16px;height:16px}audio{width:210px;max-width:100%}
+.chat .bar{padding:6px;gap:6px;align-items:flex-end}.pill{flex:1;min-width:0;display:flex;align-items:center;background:var(--in);border-radius:26px;padding:0 8px;box-shadow:0 1px 2px #0002}.pill>button,.pill>label{padding:11px 7px;color:var(--sub);flex:none}.pill input:not([type=checkbox]){background:none;border:0;padding:12px 4px;color:var(--tx);outline:0}
+.chat .bar .neon{width:50px;height:50px;border-radius:50%;padding:0;flex:none;background:#1fa855;color:#fff}
+.emo{display:flex;flex-wrap:wrap;background:var(--top);padding:6px}.emo button{font-size:26px;padding:6px;width:12.5%}
+#rq{background:var(--in);color:var(--tx);border-left:4px solid #1fa855;margin:0 6px;width:auto;border-radius:10px}
 </style></head><body><div id="app"></div>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -33,7 +48,7 @@ video{width:100%;flex:1;min-height:0;background:#000}
 firebase.initializeApp({apiKey:"AIzaSyCHMR5QJ6d9IXjBJ3tx101b_9Tuj8-JIIw",authDomain:"zappio-c40b6.firebaseapp.com",projectId:"zappio-c40b6",appId:"1:918616732914:web:c1710d32e502c241250c6b"});
 const auth=firebase.auth(),db=firebase.firestore(),FV=firebase.firestore.FieldValue,app=document.getElementById('app');
 const $=s=>app.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const P={chat:'M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z',status:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8v8M8 12h8',call:'M5 3h4l2 5-3 2a13 13 0 0 0 6 6l2-3 5 2v4c0 1-1 2-2 2C10 21 3 14 3 5c0-1 1-2 2-2z',video:'M3 6h12v12H3zM15 10l6-4v12l-6-4',set:'M4 7h16M4 17h16M9 4v6M15 14v6',back:'M19 12H5M11 6l-6 6 6 6',send:'M3 3l18 9-18 9 3-9zM6 12h15',img:'M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 6',one:'M5 12l5 5L20 7',two:'M2 12l5 5L17 7M12 16l1 1L23 7',block:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M6 6l12 12',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2'};
+const P={dots:'M12 5h.01M12 12h.01M12 19h.01',smile:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 14q4 4 8 0M9 9h.01M15 9h.01',clip:'M20 11l-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 5 5l-9 9a1 1 0 0 1-2-2l8-8',mic:'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',cam:'M3 7h4l2-3h6l2 3h4v13H3zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6',stop:'M6 6h12v12H6z',chat:'M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z',status:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8v8M8 12h8',call:'M5 3h4l2 5-3 2a13 13 0 0 0 6 6l2-3 5 2v4c0 1-1 2-2 2C10 21 3 14 3 5c0-1 1-2 2-2z',video:'M3 6h12v12H3zM15 10l6-4v12l-6-4',set:'M4 7h16M4 17h16M9 4v6M15 14v6',back:'M19 12H5M11 6l-6 6 6 6',send:'M3 3l18 9-18 9 3-9zM6 12h15',img:'M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 6',one:'M5 12l5 5L20 7',two:'M2 12l5 5L17 7M12 16l1 1L23 7',block:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M6 6l12 12',key:'M8 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 13h10M19 13v4',lock:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',pin:'M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11zM12 8v4',list:'M7 3h14v14H7zM3 7v14h14M14 8a2 2 0 1 0 0 .1M11 14c1-3 5-3 6 0',art:'M12 3a9 9 0 1 0 0 18c3 0 0-4 3-4h3c5 0 3-14-6-14M7 11h.1M10 7h.1M15 7h.1',cast:'M3 4h18v13H9l-5 4v-4H3zM8 10h.1M12 8c2 1 2 3 0 5M15 7c3 2 3 5 0 7',cal:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4',bell:'M6 17V10a6 6 0 0 1 12 0v7l2 2H4zM10 22h4',data:'M12 3a9 9 0 1 0 9 9M12 12V3',help:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9 9c1-3 7-2 5 1l-2 2v2M12 17h.1',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21c1-8 15-8 16 0',find:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2'};
 const ic=n=>`<svg viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
 const pic=s=>typeof s==='string'&&s.startsWith('data:image/')?esc(s):'';
 const av=u=>pic(u.dp)?`<img class="av" alt="" src="${pic(u.dp)}">`:`<span class="av">${esc((u.name||'?')[0].toUpperCase())}</span>`;
@@ -48,63 +63,120 @@ function photo(input,max,cb){input.onchange=()=>{const f=input.files[0];if(!f)re
 
 function login(){
 app.innerHTML=`<form class="auth"><h1>Zappio</h1><button type="button" class="neon">Email</button><button type="button" disabled style="opacity:.5">Phone (Coming soon)</button>
-<input id="nm" placeholder="Display name (naye account ke liye)"><input id="em" type="email" placeholder="Email" required><input id="pw" type="password" placeholder="Password" minlength="6" required>
-<button class="neon" value="in">Login</button><button value="up">Create account</button><button type="button" id="fg">Password bhool gaye?</button></form>`;
+<input id="nm" placeholder="Display name (for new accounts)"><input id="em" type="email" placeholder="Email" required><input id="pw" type="password" placeholder="Password" minlength="6" required>
+<button class="neon" value="in">Login</button><button value="up">Create account</button><button type="button" id="fg">Forgot password?</button></form>`;
 $('form').onsubmit=e=>{e.preventDefault();const em=$('#em').value,pw=$('#pw').value;
-if(e.submitter.value==='up'){newName=$('#nm').value.trim();if(!newName)return alert('Display name likhein');auth.createUserWithEmailAndPassword(em,pw).then(c=>c.user.sendEmailVerification()).catch(fail)}
+if(e.submitter.value==='up'){newName=$('#nm').value.trim();if(!newName)return alert('Enter a display name');auth.createUserWithEmailAndPassword(em,pw).then(c=>c.user.sendEmailVerification()).catch(fail)}
 else auth.signInWithEmailAndPassword(em,pw).catch(fail)};
-$('#fg').onclick=()=>auth.sendPasswordResetEmail($('#em').value).then(()=>alert('Reset email bhej di')).catch(fail)}
+$('#fg').onclick=()=>auth.sendPasswordResetEmail($('#em').value).then(()=>alert('Reset email sent')).catch(fail)}
 
 function shell(){
 app.innerHTML=`<header><h1>Zappio</h1></header><main></main><nav>${[['chats','chat','Chats'],['status','status','Status'],['calls','call','Calls'],['settings','set','Settings']].map(x=>`<button data-t="${x[0]}" class="${tab===x[0]?'on':''}">${ic(x[1])}${x[2]}</button>`).join('')}</nav>`;
 app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;shell()});
 if(tab==='settings')return settings();
-if(tab==='chats'){$('main').innerHTML='<input id="q" placeholder="Search"><div id="list"></div>';$('#q').value=find;$('#q').oninput=e=>{find=e.target.value;list()}}
-else $('main').innerHTML=(tab==='status'?file('st',`<span class="row">${ic('status')} Naya status (photo)</span>`):'')+'<div id="list"></div>';
+if(tab==='chats'){$('main').innerHTML='<div class="acts"><button id="ac">Add by code</button><button id="ng">New group</button><button id="co">Community</button></div><input id="q" placeholder="Search"><div id="list"></div>';$('#ac').onclick=addContact;$('#ng').onclick=newGroup;$('#co').onclick=community;$('#q').value=find;$('#q').oninput=e=>{find=e.target.value;list()}}
+else $('main').innerHTML=(tab==='status'?file('st',`<span class="row">${ic('status')} Add photo status</span>`):'')+'<div id="list"></div>';
 if(tab==='status')photo($('#st'),700,src=>db.collection('status').doc(me).set({src,at:FV.serverTimestamp()}).catch(fail));
 list()}
 
+let G={},watched={},rec,reply=null,unread={};
+const info=id=>G[id]||users[id]||{name:'User'};
+const inChat=(m,id)=>G[id]?m.to===id:!m.g&&m.p.includes(id);
+function watch(id){if(watched[id])return;const redraw=()=>{list();if(open)head()};
+watched[id]=[db.collection('users').doc(id).onSnapshot(d=>{if(!d.exists)return;users[id]=d.data();if(id===me){my=users[me];my.light??=true;app.className=my.light?'light':'';(my.contacts||[]).forEach(watch)}redraw()},fail),db.collection('status').doc(id).onSnapshot(d=>{if(d.exists)stats[id]=d.data();redraw()},()=>{})]}
 function list(){const box=$('#list');if(!box)return;
-if(tab==='chats'){const last=id=>msgs.filter(m=>m.p.includes(id)).at(-1);
-box.innerHTML=Object.entries(users).filter(([i,u])=>i!==me&&(u.name||'').toLowerCase().includes(find.toLowerCase())).sort((a,b)=>(last(b[0])?.time||0)-(last(a[0])?.time||0)).map(([i,u])=>{const l=last(i),n=msgs.filter(m=>m.from===i&&!m.read).length;return `<button class="row" data-id="${i}">${av(u)}<span class="gr"><b>${esc(u.name)}</b><small>${l?esc(l.text||'Photo'):presence(u)}</small></span>${n&&open!==i?`<span class="badge">${n}</span>`:''}</button>`}).join('')||'<small>Koi user nahi mila</small>';
+if(tab==='chats'){const last=id=>msgs.filter(m=>inChat(m,id)).at(-1),mineC=my.contacts||[];
+const req=[...new Set(msgs.filter(m=>!m.g&&m.to===me&&!mineC.includes(m.from)).map(m=>m.from))];req.forEach(watch);
+const item=i=>{const u=info(i),l=last(i),n=msgs.filter(m=>inChat(m,i)&&m.from!==me&&!m.read).length;return (u.name||'').toLowerCase().includes(find.toLowerCase())?`<button class="row" data-id="${i}">${av(u)}<span class="gr"><b>${esc(u.name)}</b><small>${l?esc(l.text||(l.aud?'Voice note':'Photo')):G[i]?esc(u.type):presence(u)}</small></span>${n?`<span class="badge">${n}</span>`:''}</button>`:''};
+box.innerHTML=([...mineC,...Object.keys(G)].sort((a,b)=>(last(b)?.time||0)-(last(a)?.time||0)).map(item).join('')||'<small>No chats yet. Add someone with their code.</small>')+(req.length?`<button class="row" id="mr">${ic('user')}<span class="gr">Message requests</span><span class="badge">${req.length}</span></button>`:'');
+const mr=box.querySelector('#mr');if(mr)mr.onclick=()=>{const r=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><b>Message requests</b></header><main>${req.map(i=>`<button class="row" data-r="${i}">${av(info(i))}<span class="gr"><b>${esc(info(i).name)}</b><small>Open to read and add</small></span></button>`).join('')}</main>`);r.querySelector('#x').onclick=()=>r.remove();r.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{r.remove();chat(b.dataset.r)})};
 box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>chat(b.dataset.id))}
-if(tab==='status'){const l=Object.entries(stats).filter(([i,s])=>users[i]&&Date.now()-ms(s.at)<864e5);
-box.innerHTML=l.map(([i,s])=>`<button class="row" data-id="${i}">${av(users[i])}<span class="gr"><b>${i===me?'My status':esc(users[i].name)}</b><small>${fmt(ms(s.at))}</small></span></button>`).join('')||'<small>Pichle 24 ghante me koi status nahi</small>';
-box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>{const s=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><b>${esc(users[b.dataset.id].name)}</b></header><main><img class="big" alt="Status" src="${pic(stats[b.dataset.id].src)}"></main>`);s.querySelector('#x').onclick=()=>s.remove()})}
+if(tab==='status'){const l=Object.entries(stats).filter(([i,x])=>(i===me||(my.contacts||[]).includes(i))&&users[i]&&Date.now()-ms(x.at)<864e5);
+box.innerHTML=l.map(([i,x])=>`<button class="row" data-id="${i}">${av(users[i])}<span class="gr"><b>${i===me?'My status':esc(users[i].name)}</b><small>${fmt(ms(x.at))}</small></span></button>`).join('')||'<small>No status in the last 24 hours</small>';
+box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>{const v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><b>${esc(users[b.dataset.id].name)}</b></header><main><img class="big" alt="Status" src="${pic(stats[b.dataset.id].src)}"></main>${b.dataset.id===me?'':'<form class="bar"><input placeholder="Reply to status" required><button class="neon" aria-label="Send">'+ic('send')+'</button></form>'}`);v.querySelector('#x').onclick=()=>v.remove();
+const f=v.querySelector('form'),who=b.dataset.id;if(f)f.onsubmit=e=>{e.preventDefault();const text=f.querySelector('input').value.trim();if(!text)return;const c=document.createElement('canvas'),im=v.querySelector('.big'),r=Math.min(1,100/Math.max(im.naturalWidth,im.naturalHeight,1));c.width=im.naturalWidth*r;c.height=im.naturalHeight*r;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+db.collection('messages').add({p:[me,who],from:me,to:who,text,img:'',st:0,at:FV.serverTimestamp(),q:{n:users[who].name+' • Status',t:'Photo',img:c.toDataURL('image/jpeg',.6)}}).then(()=>{v.remove();tab='chats';shell();chat(who)}).catch(()=>alert('Message not sent'))}})}
 if(tab==='calls'){let h=[];try{h=JSON.parse(localStorage['calls'+me]||'[]')}catch(e){}
-box.innerHTML=h.map(c=>`<div class="row">${ic(c.v?'video':'call')}<span class="gr"><b>${esc(c.name)}</b><small>${c.dir}, ${fmt(c.at)}</small></span></div>`).join('')||'<small>Call karne ke liye chat kholein</small>'}}
+box.innerHTML=h.map(c=>`<div class="row">${ic(c.v?'video':'call')}<span class="gr"><b>${esc(c.name)}</b><small>${c.dir}, ${fmt(c.at)}</small></span></div>`).join('')||'<small>Open a chat to start a call</small>'}}
+const rand=()=>'ZP-'+Math.random().toString(36).slice(2,8).toUpperCase().padEnd(6,'7');
+async function makeCode(){if(my.code)return;for(let i=0;i<5;i++){const code=rand();try{await db.collection('codes').doc(code).set({uid:me});await mine().update({code});return}catch(e){if(i===4)fail(e)}}}
+function form(title,html,done){const v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><b>${title}</b></header><main><form class="form">${html}<button class="neon">Done</button></form></main>`);v.querySelector('#x').onclick=()=>v.remove();v.querySelector('form').onsubmit=async e=>{e.preventDefault();try{if(await done(v)!==false)v.remove()}catch(x){fail(x)}}}
+const val=(v,q)=>v.querySelector(q).value.trim();
+function addContact(){form('Add contact','<input id="c" placeholder="User code, e.g. ZP-AB12CD">',async v=>{const d=await db.collection('codes').doc(val(v,'#c').toUpperCase()||'-').get();if(!d.exists||d.data().uid===me){alert('Code not found');return false}await mine().update({contacts:FV.arrayUnion(d.data().uid)})})}
+function newGroup(){form('New group',`<input id="gn" placeholder="Group name" maxlength="30" required>${(my.contacts||[]).map(i=>`<label class="row"><input type="checkbox" value="${i}"><span class="gr">${esc(info(i).name)}</span></label>`).join('')}`,async v=>{await db.collection('groups').add({name:val(v,'#gn'),type:'group',owner:me,members:[me,...[...v.querySelectorAll(':checked')].map(c=>c.value)]})})}
+function community(){form('Community','<input id="cn" placeholder="New community name" maxlength="30"><input id="cc" placeholder="Or join with a community code">',async v=>{const name=val(v,'#cn'),code=val(v,'#cc').toUpperCase(),c=db.collection('groups');
+if(code){const q=await c.where('type','==','community').where('code','==',code).get();if(q.empty){alert('Community not found');return false}await q.docs[0].ref.update({members:FV.arrayUnion(me)})}else if(name)await c.add({name,type:'community',owner:me,code:rand(),members:[me]});else return false})}
 
 function sheet(h){const s=document.createElement('section');s.className='sheet';s.innerHTML=h;app.append(s);return s}
 
-function chat(id){open=id;const s=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><span id="dp"></span><span class="gr"><b id="who"></b><small id="pr"></small></span><button id="vc" aria-label="Voice call">${ic('call')}</button><button id="vd" aria-label="Video call">${ic('video')}</button><button id="bl" aria-label="Block">${ic('block')}</button></header><div class="msgs"></div><form class="bar">${file('ph',ic('img'))}<input id="tx" placeholder="Message" autocomplete="off"><button class="neon" aria-label="Send">${ic('send')}</button></form>`);
-const send=(text,img='')=>db.collection('messages').add({p:[me,id],from:me,to:id,text,img,st:0,at:FV.serverTimestamp()}).catch(()=>alert('Message nahi gaya (block ya rules check karein)'));
-s.querySelector('#x').onclick=()=>{open=null;s.remove();list()};
-s.querySelector('form').onsubmit=e=>{e.preventDefault();const i=s.querySelector('#tx'),t=i.value.trim();if(t){i.value='';send(t)}};
-photo(s.querySelector('#ph'),700,src=>send('',src));
-s.querySelector('#vc').onclick=()=>call(id,false);s.querySelector('#vd').onclick=()=>call(id,true);
-s.querySelector('#bl').onclick=()=>{const b=(my.blocked||[]).includes(id);if(confirm(b?'Unblock karein?':'Is user ko block karein?'))mine().update({blocked:b?FV.arrayRemove(id):FV.arrayUnion(id)}).catch(fail)};
-thread()}
-
-function thread(){const box=$('.msgs');if(!box||!open)return;const u=users[open]||{};
-$('#who').textContent=u.name||'';$('#pr').textContent=presence(u);$('#dp').innerHTML=av(u);
-box.innerHTML=msgs.filter(m=>m.p.includes(open)).map(m=>`<div class="m ${m.from===me?'me':''}">${pic(m.img)?`<img alt="Photo" src="${pic(m.img)}">`:esc(m.text)}<small>${fmt(m.time)} ${m.from===me?`<span class="tick ${m.st===2?'seen':''}">${ic(m.pending?'clock':m.st?'two':'one')}</span>`:''}</small></div>`).join('');
+function chat(id){open=id;reply=null;const g=G[id],fresh=msgs.filter(m=>inChat(m,id)&&m.from!==me&&!m.read);unread={id:fresh[0]?.id,n:fresh.length};
+const v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><span id="dp"></span><span class="gr"><b id="who"></b><small id="pr"></small></span>${g?'':`<button id="vd" aria-label="Video call">${ic('video')}</button><button id="vc" aria-label="Voice call">${ic('call')}</button><button id="mn" aria-label="More options">${ic('dots')}</button><div class="menu" id="menu" hidden><button id="ad">Add to my chats</button><button id="bl">Block or unblock</button></div>`}</header><div class="msgs"></div><button id="rq" class="row" hidden></button><div class="emo" hidden>${['😀','😂','😍','😊','😎','😢','😡','🙏','👍','👌','👏','💪','❤️','🔥','🎉','🤝'].map(e=>`<button type="button">${e}</button>`).join('')}</div><form class="bar"><div class="pill"><button type="button" id="em" aria-label="Emoji">${ic('smile')}</button><input id="tx" placeholder="Message" autocomplete="off">${file('ph',ic('clip'))}${file('cm',ic('cam'))}</div><button class="neon" id="go" aria-label="Send or record">${ic('mic')}</button></form>`);
+v.classList.add('chat');
+const q=x=>v.querySelector(x);
+if(g&&g.type==='community'&&g.owner!==me)q('form').hidden=true;
+const send=extra=>{const m={p:g?G[id].members:[me,id],from:me,to:id,text:'',img:'',st:0,at:FV.serverTimestamp(),...extra};if(g){m.g=true;m.n=my.name}else if(!(my.contacts||[]).includes(id))mine().update({contacts:FV.arrayUnion(id)});if(reply){m.q=reply;reply=null;q('#rq').hidden=true}db.collection('messages').add(m).catch(()=>alert('Message not sent'))};
+q('#x').onclick=()=>{open=null;if(rec){rec.cancel=true;rec.stop()}v.remove();list()};
+q('#tx').oninput=()=>q('#go').innerHTML=ic(q('#tx').value?'send':'mic');
+q('#rq').onclick=()=>{reply=null;q('#rq').hidden=true};
+q('form').onsubmit=async e=>{e.preventDefault();const t=q('#tx').value.trim();if(rec)return rec.stop();
+if(t){q('#tx').value='';q('#go').innerHTML=ic('mic');return send({text:t})}
+try{const st=await navigator.mediaDevices.getUserMedia({audio:true}),r=new MediaRecorder(st,{audioBitsPerSecond:24000}),parts=[];rec=r;r.ondataavailable=x=>parts.push(x.data);
+const limit=setTimeout(()=>r.state==='recording'&&r.stop(),60000);
+r.onstop=()=>{clearTimeout(limit);st.getTracks().forEach(x=>x.stop());rec=null;q('#go').innerHTML=ic('mic');if(r.cancel)return;const f=new FileReader();f.onload=()=>send({aud:f.result});f.readAsDataURL(new Blob(parts,{type:r.mimeType}))};
+r.start();q('#go').innerHTML=ic('stop')}catch(x){alert('Microphone not available')}};
+q('#em').onclick=()=>q('.emo').hidden=!q('.emo').hidden;
+v.querySelectorAll('.emo button').forEach(b=>b.onclick=()=>{q('#tx').value+=b.textContent;q('#tx').oninput()});
+['#ph','#cm'].forEach(x=>photo(q(x),700,img=>send({img})));q('#cm').setAttribute('capture','environment');
+if(!g){q('#vc').onclick=()=>call(id,false);q('#vd').onclick=()=>call(id,true);
+q('#mn').onclick=()=>{q('#ad').hidden=(my.contacts||[]).includes(id);q('#menu').hidden=!q('#menu').hidden};
+q('#ad').onclick=()=>{q('#menu').hidden=true;mine().update({contacts:FV.arrayUnion(id)}).catch(fail)};
+q('#bl').onclick=()=>{q('#menu').hidden=true;const b=(my.blocked||[]).includes(id);if(confirm(b?'Unblock this user?':'Block this user?'))mine().update({blocked:b?FV.arrayRemove(id):FV.arrayUnion(id)}).catch(fail)}}
+q('.msgs').onclick=e=>{const b=e.target.closest('[data-m]');if(!b||e.target.closest('audio'))return;const m=msgs.find(x=>x.id===b.dataset.m);reply={n:m.from===me?my.name:m.n||info(id).name,t:(m.text||(m.aud?'Voice note':'Photo')).slice(0,80)};q('#rq').textContent='Replying: '+reply.t+' (tap to cancel)';q('#rq').hidden=false};
+head();thread()}
+function head(){if(!$('#who'))return;const u=info(open);$('#who').textContent=u.name;$('#dp').innerHTML=av(u);$('#pr').textContent=G[open]?(u.type==='community'?'Code: '+u.code+', ':'')+u.members.length+' members':presence(u)}
+function thread(){const box=$('.msgs');if(!box||!open)return;let day='';
+let prev='';const yest=new Date(Date.now()-864e5).toDateString();
+box.innerHTML=msgs.filter(m=>inChat(m,open)).map(m=>{const d=new Date(m.time).toDateString(),newDay=d!==day,sep=(newDay?`<span class="day">${d===new Date().toDateString()?'Today':d===yest?'Yesterday':esc(d)}</span>`:'')+(m.id===unread.id?`<span class="unread">${unread.n} unread message${unread.n>1?'s':''}</span>`:'');day=d;const own=m.from===me,tail=sep||prev!==m.from;prev=m.from;
+return sep+`<div class="m ${own?'me':''} ${tail?'tail':''}" data-m="${m.id}">${m.g&&!own?`<b class="name">${esc(m.n)}</b>`:''}${m.q?`<div class="quote"><span><b>${esc(m.q.n)}</b><small>${esc(m.q.t)}</small></span>${pic(m.q.img)?`<img alt="" src="${pic(m.q.img)}">`:''}</div>`:''}${pic(m.img)?`<img alt="Photo" src="${pic(m.img)}">`:String(m.aud||'').startsWith('data:audio/')?`<audio controls src="${esc(m.aud)}"></audio>`:esc(m.text)}<small class="time">${new Date(m.time).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})} ${own?`<span class="tick ${m.st===2?'seen':''}">${ic(m.pending?'clock':m.st?'two':'one')}</span>`:''}</small></div>`}).join('');
 box.scrollTop=box.scrollHeight;mark()}
 
-function mark(){msgs.forEach(m=>{if(m.to!==me)return;const see=open===m.from&&!document.hidden;if(see)m.read=true;
+function mark(){msgs.forEach(m=>{if(m.g&&(m.from===me||(open===m.to&&!document.hidden)))m.read=true;if(m.to!==me)return;const see=open===m.from&&!document.hidden;if(see)m.read=true;
 const st=see&&!my.noReceipt?2:1;if(m.st<st)db.collection('messages').doc(m.id).update({st}).catch(()=>{})});
 try{const r=new Set(JSON.parse(localStorage['read'+me]||'[]'));msgs.forEach(m=>{if(m.read)r.add(m.id);else if(r.has(m.id))m.read=true});localStorage['read'+me]=JSON.stringify([...r])}catch(e){}}
 
-function settings(){const u=auth.currentUser,t=(k,l)=>`<label class="row"><span class="gr">${l}</span><input type="checkbox" data-k="${k}" ${my[k]?'checked':''}></label>`;
-$('main').innerHTML=`<div class="form"><div class="row">${av(my)}${file('dpi','<b>Photo badlein</b>')}</div><input id="dn" value="${esc(my.name)}" maxlength="30" aria-label="Display name"><input id="ab" value="${esc(my.about)}" placeholder="About" maxlength="80"><button class="neon" id="sv">Save profile</button>
-<b>Privacy</b>${t('hide','Online aur last seen chupayein')}${t('noReceipt','Read receipts band karein')}${t('light','Light theme')}<button class="row" id="nt">Notifications on karein</button>
-<b>Account protection</b><small>${esc(u.email)} (${u.emailVerified?'verified':'verify nahi hua'})</small><button class="row" id="ve">Verification email bhejein</button><button class="row" id="rp">Password badalne ki email</button><button class="row" id="out">Logout</button></div>`;
-photo($('#dpi'),200,dp=>mine().update({dp}).then(()=>{my.dp=dp;shell()}).catch(fail));
-$('#sv').onclick=()=>{const name=$('#dn').value.trim();if(name)mine().update({name,about:$('#ab').value.trim()}).then(()=>alert('Profile saved')).catch(fail)};
+const ITEMS=[['account','key','Account','Security, email, password'],['privacy','lock','Privacy','Last seen, read receipts, blocked users'],['location','pin','Live location','Coming soon'],['lists','list','Lists','Coming soon'],['chats','chat','Chats','Chat history, backup'],['appearance','art','Appearance','App theme'],['broadcasts','cast','Broadcasts','Send one message to many people'],['events','cal','Events','Coming soon'],['notifications','bell','Notifications','Message alerts'],['storage','data','Storage and data','Messages and photos'],['help','help','Help','How Zappio works'],['invite','user','Invite a friend','Share the app link']];
+const row=(k,i,title,sub)=>`<button class="set" data-s="${k}">${ic(i)}<span class="gr"><b>${title}</b><small>${sub}</small></span></button>`;
+function top(title,back){$('header').innerHTML=`<button id="bk" aria-label="Back">${ic('back')}</button><b class="gr">${title}</b>`;$('#bk').onclick=back}
+function settings(){$('nav').hidden=true;top('Settings',()=>{tab='chats';shell()});
+$('header').insertAdjacentHTML('beforeend',`<button id="sf" aria-label="Search settings">${ic('find')}</button>`);
+$('main').innerHTML=`<input id="sq" placeholder="Search settings" hidden><button class="set" data-s="profile">${av(my)}<span class="gr"><b>${esc(my.name)}</b><small>${esc(my.about||'Add an about line')}</small><small>My code: ${esc(my.code||'')}</small></span></button>`+ITEMS.map(x=>row(...x)).join('');
+$('#sf').onclick=()=>{$('#sq').hidden=false;$('#sq').focus()};
+$('#sq').oninput=e=>app.querySelectorAll('[data-s]').forEach(b=>b.style.display=b.textContent.toLowerCase().includes(e.target.value.toLowerCase())?'':'none');
+app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>page(b.dataset.s))}
+function page(k){const u=auth.currentUser,item=ITEMS.find(x=>x[0]===k),title=item?item[2]:'Profile';
+if(k==='invite'){const url=location.href;return navigator.share?navigator.share({title:'Zappio',url}).catch(()=>{}):prompt('Copy this link',url)}
+top(title,shell);const main=$('main'),btn=(id,i,t,sub='')=>`<button class="set" id="${id}">${ic(i)}<span class="gr"><b>${t}</b><small>${sub}</small></span></button>`,t=(key,l)=>`<label class="set"><span class="gr"><b>${l}</b></span><input type="checkbox" data-k="${key}" ${my[key]?'checked':''}></label>`;
+const on=(id,f)=>{const e=$('#'+id);if(e)e.onclick=f};
+const people=()=>Object.entries(users).filter(([i])=>i!==me);
+if(k==='profile')main.innerHTML=`<div class="form"><div class="row">${av(my)}${file('dpi','<b>Change photo</b>')}</div><p>Your code: <b>${esc(my.code)}</b></p><button type="button" class="row" id="cp">Copy code</button><input id="dn" value="${esc(my.name)}" maxlength="30" aria-label="Display name"><input id="ab" value="${esc(my.about)}" placeholder="About" maxlength="80"><button class="neon" id="sv">Save profile</button></div>`;
+else if(k==='account')main.innerHTML=`<small>${esc(u.email)} (${u.emailVerified?'verified':'not verified'})</small>`+btn('ve','user','Verify email')+btn('rp','key','Change password','A reset link is sent to your email')+btn('out','back','Log out');
+else if(k==='privacy')main.innerHTML=t('hide','Hide online and last seen')+t('noReceipt','Turn off read receipts')+'<b>Blocked users</b>'+((my.blocked||[]).map(i=>btn('u'+i,'block',esc(users[i]?.name||'User'),'Tap to unblock')).join('')||'<small>No blocked users</small>');
+else if(k==='appearance')main.innerHTML=t('light','Light theme');
+else if(k==='chats')main.innerHTML=btn('ex','data','Export chat history','Download your messages as a text file');
+else if(k==='notifications')main.innerHTML=btn('nt','bell','Allow notifications',window.Notification?'Status: '+Notification.permission:'Not supported in this browser');
+else if(k==='storage'){const kb=Math.round(msgs.reduce((a,m)=>a+(m.img||'').length+(m.text||'').length,0)/1024);main.innerHTML=`<p>${msgs.length} messages</p><p>${msgs.filter(m=>m.img).length} photos</p><p>About ${kb} KB of chat data</p>`}
+else if(k==='help')main.innerHTML='<p>One tick: sent. Two ticks: delivered. Blue ticks: seen.</p><p>Calls ring only while the other person has Zappio open.</p>';
+else if(k==='broadcasts')main.innerHTML=`<div class="form">${people().map(([i,x])=>`<label class="row"><input type="checkbox" value="${i}"><span class="gr">${esc(x.name)}</span></label>`).join('')}<input id="bt" placeholder="Message"><button class="neon" id="bs">Send broadcast</button></div>`;
+else main.innerHTML='<p>Coming soon</p>';
+if(k==='profile'){photo($('#dpi'),200,dp=>mine().update({dp}).then(()=>{my.dp=dp;page('profile')}).catch(fail));on('cp',()=>navigator.clipboard.writeText(my.code).then(()=>alert('Code copied')));on('sv',()=>{const name=$('#dn').value.trim();if(name)mine().update({name,about:$('#ab').value.trim()}).then(()=>alert('Profile saved')).catch(fail)})}
 app.querySelectorAll('[data-k]').forEach(c=>c.onchange=()=>{my[c.dataset.k]=c.checked;mine().update({[c.dataset.k]:c.checked}).catch(fail);app.className=my.light?'light':''});
-$('#nt').onclick=()=>window.Notification?Notification.requestPermission().then(p=>alert(p)):alert('Is browser me support nahi');
-$('#ve').onclick=()=>u.sendEmailVerification().then(()=>alert('Email bhej di')).catch(fail);
-$('#rp').onclick=()=>auth.sendPasswordResetEmail(u.email).then(()=>alert('Email bhej di')).catch(fail);
-$('#out').onclick=()=>mine().update({away:true}).finally(()=>auth.signOut())}
+(my.blocked||[]).forEach(i=>on('u'+i,()=>mine().update({blocked:FV.arrayRemove(i)}).then(()=>{my.blocked=my.blocked.filter(x=>x!==i);page('privacy')}).catch(fail)));
+on('ve',()=>u.sendEmailVerification().then(()=>alert('Email sent')).catch(fail));
+on('rp',()=>auth.sendPasswordResetEmail(u.email).then(()=>alert('Email sent')).catch(fail));
+on('out',()=>mine().update({away:true}).finally(()=>auth.signOut()));
+on('nt',()=>window.Notification&&Notification.requestPermission().then(()=>page('notifications')));
+on('ex',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([msgs.map(m=>`${fmt(m.time)} | ${users[m.from]?.name||'User'}: ${m.text||'[photo]'}`).join('\n')],{type:'text/plain'}));a.download='zappio-chats.txt';a.click()});
+on('bs',()=>{const ids=[...app.querySelectorAll('main input:checked')].map(c=>c.value),text=$('#bt').value.trim();if(!ids.length||!text)return alert('Pick people and write a message');Promise.all(ids.map(id=>db.collection('messages').add({p:[me,id],from:me,to:id,text,img:'',st:0,at:FV.serverTimestamp()}))).then(()=>{alert('Broadcast sent');shell()}).catch(()=>alert('Some messages were not sent'))})}
 
 let pc,stream,callUnsub,callUI;
 function log(name,v,dir){try{const k='calls'+me,h=JSON.parse(localStorage[k]||'[]');h.unshift({name,v,dir,at:Date.now()});localStorage[k]=JSON.stringify(h.slice(0,30))}catch(e){}list()}
@@ -120,22 +192,21 @@ try{await setup(v,'Calling '+name,ref);await ref.set({from:me,video:v,offer:awai
 callUnsub=ref.onSnapshot(d=>{if(!d.exists)return hang();const a=d.data().answer;if(a&&!pc.currentRemoteDescription)pc.setRemoteDescription(JSON.parse(a))})}catch(e){hang(ref);fail(e)}}
 async function incoming(d){const ref=d.ref,c=d.data();if(!c){if(callUnsub==null&&callUI)hang();return}
 if(c.answer||pc||callUI||Date.now()-ms(c.at)>60000)return;const name=users[c.from]?.name||'Zappio user';log(name,c.video,'Incoming');
-if(!confirm(name+(c.video?' ki video':' ki voice')+' call. Uthani hai?'))return ref.delete();
+if(!confirm(name+(c.video?' video':' voice')+' call. Answer?'))return ref.delete();
 try{await setup(c.video,name,ref);await pc.setRemoteDescription(JSON.parse(c.offer));await ref.update({answer:await sdp(await pc.createAnswer())})}catch(e){hang(ref);fail(e)}}
 
-function start(){started=Date.now();let first=true;
-unsub=[db.collection('users').onSnapshot(s=>{s.forEach(d=>users[d.id]=d.data());my=users[me]||my;app.className=my.light?'light':'';list();if(open){$('#pr').textContent=presence(users[open]);$('#dp').innerHTML=av(users[open])}},fail),
-db.collection('messages').where('p','array-contains',me).onSnapshot({includeMetadataChanges:true},s=>{
+function start(){let first=true;watch(me);
+unsub=[db.collection('messages').where('p','array-contains',me).onSnapshot({includeMetadataChanges:true},q=>{
 const read=new Set(msgs.filter(m=>m.read).map(m=>m.id));
-msgs=s.docs.map(d=>{const x=d.data();return{...x,id:d.id,time:ms(x.at),pending:d.metadata.hasPendingWrites,read:read.has(d.id)||x.st===2}}).sort((a,b)=>a.time-b.time);
-if(!first&&window.Notification&&Notification.permission==='granted'&&document.hidden&&msgs.some(m=>m.to===me&&m.st===0))try{new Notification('Zappio: naya message')}catch(e){}
+msgs=q.docs.map(d=>{const x=d.data();return{...x,id:d.id,time:ms(x.at),pending:d.metadata.hasPendingWrites,read:read.has(d.id)||x.st===2}}).sort((a,b)=>a.time-b.time);
+if(!first&&window.Notification&&Notification.permission==='granted'&&document.hidden&&msgs.some(m=>m.to===me&&m.st===0))try{new Notification('Zappio: new message')}catch(e){}
 first=false;mark();thread();list()},fail),
-db.collection('status').onSnapshot(s=>{stats={};s.forEach(d=>stats[d.id]=d.data());list()},fail),
+db.collection('groups').where('members','array-contains',me).onSnapshot(q=>{G={};q.forEach(d=>G[d.id]=d.data());mark();list();if(open){head();thread()}},fail),
 db.collection('calls').doc(me).onSnapshot(incoming,fail)]}
 
 document.addEventListener('visibilitychange',()=>{ping();if(!document.hidden)thread()});
-auth.onAuthStateChanged(async u=>{unsub.forEach(f=>f());unsub=[];clearInterval(beat);hang();users={};msgs=[];my={};open=null;me=u?.uid;
+auth.onAuthStateChanged(async u=>{unsub.forEach(f=>f());unsub=[];Object.values(watched).flat().forEach(f=>f());watched={};G={};stats={};clearInterval(beat);hang();users={};msgs=[];my={};open=null;me=u?.uid;
 if(!u)return login();
-try{const d=(await mine().get()).data();if(newName||!d?.name)await mine().set({name:newName||u.email.split('@')[0]},{merge:true});newName='';await ping();my=(await mine().get()).data();}catch(e){fail(e)}
-beat=setInterval(()=>{if(!document.hidden)ping();list();if(open)$('#pr').textContent=presence(users[open]||{})},30000);tab='chats';shell();start()});
+try{const d=(await mine().get()).data();if(newName||!d?.name)await mine().set({name:newName||u.email.split('@')[0]},{merge:true});newName='';await ping();my=(await mine().get()).data();my.light??=true;app.className=my.light?'light':'';await makeCode();}catch(e){fail(e)}
+beat=setInterval(()=>{if(!document.hidden)ping();list();if(open)head()},30000);tab='chats';shell();start()});
 </script></body></html>
