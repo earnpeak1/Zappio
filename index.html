@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Zappio</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#000000"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{--bg:#000;--c:#0c1610;--t:#fff;--mu:#8fa596;--g:#1dff6a;--l:#163022}
@@ -368,4 +369,5 @@ auth.onAuthStateChanged(async u=>{unsub.forEach(f=>f());unsub=[];Object.values(w
 if(!u)return login();
 try{const d=(await mine().get()).data();if(newName||!d?.name)await mine().set({name:newName||u.email.split('@')[0]},{merge:true});newName='';await ping();my=(await mine().get()).data();my.light??=true;app.className=my.light?'light':'';await makeCode();}catch(e){fail(e)}
 beat=setInterval(()=>{if(!document.hidden)ping();list();if(open)head()},30000);tab='chats';shell();start()});
-</script></body></html>
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body></html>
