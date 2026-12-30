@@ -40,6 +40,11 @@ video{width:100%;flex:1;min-height:0;background:#000}
 .chat .bar .neon{width:50px;height:50px;border-radius:50%;padding:0;flex:none;background:#1fa855;color:#fff}
 .emo{display:flex;flex-wrap:wrap;background:var(--top);padding:6px}.emo button{font-size:26px;padding:6px;width:12.5%}
 #rq{background:var(--in);color:var(--tx);border-left:4px solid #1fa855;margin:0 6px;width:auto;border-radius:10px}
+.sb{flex:none;margin:4px 0}.chips{display:flex;gap:8px;overflow-x:auto;flex:none;padding:4px 0}.chips button{border:1px solid var(--l);border-radius:20px;padding:7px 15px;color:var(--mu);white-space:nowrap}.chips .on{background:#1fa85533;color:var(--t);font-weight:600}
+#list .row{flex:none}#list .av{width:52px;height:52px}#list b{font-size:16px}.ln{display:flex;justify-content:space-between;gap:8px;align-items:center}.ln>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.ln small{font-size:13px}.ln .new{color:#1fa855}#list .badge,nav .badge{background:#1fa855;color:#fff}
+.fab{position:absolute;right:16px;bottom:76px;width:56px;height:56px;border-radius:18px;background:#1fa855;color:#fff;font-size:30px;box-shadow:0 3px 10px #0005}
+.top{position:absolute;right:8px;top:52px;background:var(--c);border:1px solid var(--l);border-radius:12px;z-index:5;display:grid;min-width:180px}.top button{text-align:left;padding:14px 18px}nav .badge{margin-left:3px}
+.info{display:block;text-align:center}.info .av{width:110px;height:110px;font-size:40px;margin:8px auto}.info h3{margin:12px 0 6px;text-align:left}.info .row{flex:none}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px}.lk{display:block;text-align:left;color:#1fa855;padding:8px 0;overflow-wrap:anywhere}.red{color:#e53945}
 </style></head><body><div id="app"></div>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -74,21 +79,36 @@ function shell(){
 app.innerHTML=`<header><h1>Zappio</h1></header><main></main><nav>${[['chats','chat','Chats'],['status','status','Status'],['calls','call','Calls'],['settings','set','Settings']].map(x=>`<button data-t="${x[0]}" class="${tab===x[0]?'on':''}">${ic(x[1])}${x[2]}</button>`).join('')}</nav>`;
 app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;shell()});
 if(tab==='settings')return settings();
-if(tab==='chats'){$('main').innerHTML='<div class="acts"><button id="ac">Add by code</button><button id="ng">New group</button><button id="co">Community</button></div><input id="q" placeholder="Search"><div id="list"></div>';$('#ac').onclick=addContact;$('#ng').onclick=newGroup;$('#co').onclick=community;$('#q').value=find;$('#q').oninput=e=>{find=e.target.value;list()}}
+if(tab==='chats'){$('header').insertAdjacentHTML('beforeend',`<label class="file" aria-label="Add photo status">&#128247;<input type="file" accept="image/*" id="hc" hidden></label><button id="more" aria-label="More">${ic('dots')}</button>`);
+$('header').insertAdjacentHTML('afterend','<div class="top" id="tm" hidden><button id="ac">Add by code</button><button id="ng">New group</button><button id="co">Community</button></div>');
+$('main').innerHTML=`<input id="q" class="sb" placeholder="Search"><div class="chips">${['All','Unread','Favorites','Groups'].map(x=>`<button data-f="${x}" class="${flt===x?'on':''}">${x}</button>`).join('')}</div><div id="list"></div>`;
+app.insertAdjacentHTML('beforeend','<button class="fab" id="fab" aria-label="New chat">+</button>');
+photo($('#hc'),700,src=>db.collection('status').doc(me).set({src,at:FV.serverTimestamp()}).then(()=>alert('Status added')).catch(fail));
+const menu=()=>$('#tm').hidden=!$('#tm').hidden;$('#more').onclick=menu;$('#fab').onclick=addContact;
+[['#ac',addContact],['#ng',newGroup],['#co',community]].forEach(([x,f])=>$(x).onclick=()=>{menu();f()});
+app.querySelectorAll('[data-f]').forEach(c=>c.onclick=()=>{flt=c.dataset.f;app.querySelectorAll('[data-f]').forEach(x=>x.classList.toggle('on',x===c));list()});
+$('#q').value=find;$('#q').oninput=e=>{find=e.target.value;list()}}
 else $('main').innerHTML=(tab==='status'?file('st',`<span class="row">${ic('status')} Add photo status</span>`):'')+'<div id="list"></div>';
 if(tab==='status')photo($('#st'),700,src=>db.collection('status').doc(me).set({src,at:FV.serverTimestamp()}).catch(fail));
 list()}
 
-let G={},watched={},rec,reply=null,unread={};
+let G={},watched={},rec,reply=null,unread={},flt='All',shown=null;
+const short=t=>{const d=new Date(t),n=new Date();return d.toDateString()===n.toDateString()?d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):d.toDateString()===new Date(n-864e5).toDateString()?'Yesterday':d.toLocaleDateString()};
+const isAdmin=(g,u)=>g.owner===u||(g.admins||[]).includes(u);
 const info=id=>G[id]||users[id]||{name:'User'};
 const inChat=(m,id)=>G[id]?m.to===id:!m.g&&m.p.includes(id);
-function watch(id){if(watched[id])return;const redraw=()=>{list();if(open)head()};
+function watch(id){if(watched[id])return;const redraw=()=>{list();if(open)head();refresh()};
 watched[id]=[db.collection('users').doc(id).onSnapshot(d=>{if(!d.exists)return;users[id]=d.data();if(id===me){my=users[me];my.light??=true;app.className=my.light?'light':'';(my.contacts||[]).forEach(watch)}redraw()},fail),db.collection('status').doc(id).onSnapshot(d=>{if(d.exists)stats[id]=d.data();redraw()},()=>{})]}
 function list(){const box=$('#list');if(!box)return;
 if(tab==='chats'){const last=id=>msgs.filter(m=>inChat(m,id)).at(-1),mineC=my.contacts||[];
 const req=[...new Set(msgs.filter(m=>!m.g&&m.to===me&&!mineC.includes(m.from)).map(m=>m.from))];req.forEach(watch);
-const item=i=>{const u=info(i),l=last(i),n=msgs.filter(m=>inChat(m,i)&&m.from!==me&&!m.read).length;return (u.name||'').toLowerCase().includes(find.toLowerCase())?`<button class="row" data-id="${i}">${av(u)}<span class="gr"><b>${esc(u.name)}</b><small>${l?esc(l.text||(l.aud?'Voice note':'Photo')):G[i]?esc(u.type):presence(u)}</small></span>${n?`<span class="badge">${n}</span>`:''}</button>`:''};
-box.innerHTML=([...mineC,...Object.keys(G)].sort((a,b)=>(last(b)?.time||0)-(last(a)?.time||0)).map(item).join('')||'<small>No chats yet. Add someone with their code.</small>')+(req.length?`<button class="row" id="mr">${ic('user')}<span class="gr">Message requests</span><span class="badge">${req.length}</span></button>`:'');
+const unseen=i=>msgs.filter(m=>inChat(m,i)&&m.from!==me&&!m.read).length,all=[...mineC,...Object.keys(G)];
+const item=i=>{const u=info(i),l=last(i),n=unseen(i);if(!(u.name||'').toLowerCase().includes(find.toLowerCase())||flt==='Unread'&&!n||flt==='Favorites'&&!(my.fav||[]).includes(i)||flt==='Groups'&&!G[i])return '';
+const tick=l&&l.from===me&&!G[i]?`<span class="tick ${l.st===2?'seen':''}">${l.st?'&#10003;&#10003;':'&#10003;'}</span> `:'';
+const txt=l?tick+(l.aud?ic('mic')+' Voice message':l.img?'&#128247; Photo':esc(l.text)):G[i]?esc(u.type):presence(u);
+return `<button class="row" data-id="${i}">${av(u)}<span class="gr"><span class="ln"><b>${esc(u.name)}</b><small class="${n?'new':''}">${l?short(l.time):''}</small></span><span class="ln"><small>${txt}</small>${n?`<span class="badge">${n}</span>`:''}</span></span></button>`};
+const total=all.filter(unseen).length,nb=app.querySelector('[data-t="chats"]');if(nb){nb.querySelector('.badge')?.remove();if(total)nb.insertAdjacentHTML('beforeend',`<span class="badge">${total}</span>`)}
+box.innerHTML=(all.sort((a,b)=>(last(b)?.time||0)-(last(a)?.time||0)).map(item).join('')||'<small>No chats here yet</small>')+(req.length?`<button class="row" id="mr">${ic('user')}<span class="gr">Message requests</span><span class="badge">${req.length}</span></button>`:'');
 const mr=box.querySelector('#mr');if(mr)mr.onclick=()=>{const r=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><b>Message requests</b></header><main>${req.map(i=>`<button class="row" data-r="${i}">${av(info(i))}<span class="gr"><b>${esc(info(i).name)}</b><small>Open to read and add</small></span></button>`).join('')}</main>`);r.querySelector('#x').onclick=()=>r.remove();r.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{r.remove();chat(b.dataset.r)})};
 box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>chat(b.dataset.id))}
 if(tab==='status'){const l=Object.entries(stats).filter(([i,x])=>(i===me||(my.contacts||[]).includes(i))&&users[i]&&Date.now()-ms(x.at)<864e5);
@@ -107,13 +127,39 @@ function newGroup(){form('New group',`<input id="gn" placeholder="Group name" ma
 function community(){form('Community','<input id="cn" placeholder="New community name" maxlength="30"><input id="cc" placeholder="Or join with a community code">',async v=>{const name=val(v,'#cn'),code=val(v,'#cc').toUpperCase(),c=db.collection('groups');
 if(code){const q=await c.where('type','==','community').where('code','==',code).get();if(q.empty){alert('Community not found');return false}await q.docs[0].ref.update({members:FV.arrayUnion(me)})}else if(name)await c.add({name,type:'community',owner:me,code:rand(),members:[me]});else return false})}
 
+function toggleBlock(id){const b=(my.blocked||[]).includes(id);if(confirm(b?'Unblock this user?':'Block this user?'))mine().update({blocked:b?FV.arrayRemove(id):FV.arrayUnion(id)}).catch(fail)}
+function details(id){const g=G[id];if(g)g.members.forEach(watch);else watch(id);
+const v=sheet(`<header><button class="x" aria-label="Back">${ic('back')}</button><b>${g?'Group info':'Profile'}</b></header><main class="info"><div class="top1"></div><label class="file gd" style="color:#1fa855" hidden>Change group photo<input type="file" accept="image/*" hidden></label><div class="body"></div></main>`);
+v.querySelector('.x').onclick=()=>{v.remove();shown=null};
+if(g)photo(v.querySelector('.gd input'),200,dp=>db.collection('groups').doc(id).update({dp}).catch(fail));
+shown={v,id};refresh()}
+function refresh(){if(!shown||!shown.v.isConnected)return;const{v,id}=shown,g=G[id],u=info(id),mineMsgs=msgs.filter(m=>inChat(m,id));
+const put=(c,h)=>{const e=v.querySelector(c);if(e._h!==h){e._h=h;e.innerHTML=h;return true}};
+const admin=g&&isAdmin(g,me);v.querySelector('.gd').hidden=!admin;
+const pics=mineMsgs.filter(m=>pic(m.img)),links=mineMsgs.flatMap(m=>(m.text||'').match(/https?:\/\/[^\s]+/g)||[]),btn=(a,t,c='')=>`<button class="row ${c}" data-a="${a}">${t}</button>`;
+const top=put('.top1',`${av(u)}<h2>${esc(u.name)}</h2><small>${g?esc(u.type)+', '+g.members.length+' members'+(g.code?', Code: '+esc(g.code):''):'Code: <b>'+esc(u.code||'-')+'</b>'}</small>${!g&&u.about?`<p>${esc(u.about)}</p>`:''}`);
+const changed=put('.body',(g?'':btn('msg','Message')+btn('fav',(my.fav||[]).includes(id)?'Remove from Favorites':'Add to Favorites')+(u.code?btn('copy','Copy code'):''))
++(g?btn('fav',(my.fav||[]).includes(id)?'Remove from Favorites':'Add to Favorites')+'<h3>Members</h3>'+g.members.map(m=>{const x=info(m);return `<div class="row">${av(x)}<button class="gr" data-u="${m}" style="text-align:left"><b>${m===me?'You':esc(x.name)}</b><small>${g.owner===m?'Owner (admin)':isAdmin(g,m)?'Admin':''}</small></button>${admin&&m!==g.owner&&m!==me?`<button class="badge" data-ad="${m}">${isAdmin(g,m)?'Remove admin':'Make admin'}</button>`:''}</div>`}).join(''):'')
++`<h3>Photos (${pics.length})</h3><div class="grid">${pics.map(m=>`<img alt="" src="${pic(m.img)}">`).join('')}</div><h3>Links (${links.length})</h3>${links.map(l=>`<a class="lk" target="_blank" rel="noopener noreferrer" href="${esc(l)}">${esc(l)}</a>`).join('')}`
++(g?'':btn('block',(my.blocked||[]).includes(id)?'Unblock':'Block','red')+btn('report','Report','red')));
+if(!top&&!changed)return;
+v.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{if(b.dataset.u!==me)details(b.dataset.u)});
+v.querySelectorAll('[data-ad]').forEach(b=>b.onclick=()=>{const m=b.dataset.ad,on=isAdmin(G[id],m);if(confirm(on?'Remove admin?':'Make this member admin?'))db.collection('groups').doc(id).update({admins:on?FV.arrayRemove(m):FV.arrayUnion(m)}).catch(fail)});
+v.querySelectorAll('.grid img').forEach(i=>i.onclick=()=>{const z=sheet(`<header><button aria-label="Back">${ic('back')}</button></header><main><img class="big" alt="" src="${i.src}"></main>`);z.querySelector('button').onclick=()=>z.remove()});
+const act={msg:()=>{shown=null;if(open===id)return v.remove();app.querySelectorAll('.sheet').forEach(x=>x.remove());chat(id)},
+fav:()=>mine().update({fav:(my.fav||[]).includes(id)?FV.arrayRemove(id):FV.arrayUnion(id)}).catch(fail),
+copy:()=>navigator.clipboard.writeText(u.code).then(()=>alert('Code copied')),block:()=>toggleBlock(id),
+report:()=>{const reason=(prompt('Why are you reporting this user?')||'').trim().slice(0,500);if(reason)db.collection('reports').add({from:me,about:id,reason,at:FV.serverTimestamp()}).then(()=>alert('Report sent')).catch(fail)}};
+v.querySelectorAll('[data-a]').forEach(b=>b.onclick=act[b.dataset.a])}
+
 function sheet(h){const s=document.createElement('section');s.className='sheet';s.innerHTML=h;app.append(s);return s}
 
 function chat(id){open=id;reply=null;const g=G[id],fresh=msgs.filter(m=>inChat(m,id)&&m.from!==me&&!m.read);unread={id:fresh[0]?.id,n:fresh.length};
 const v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><span id="dp"></span><span class="gr"><b id="who"></b><small id="pr"></small></span>${g?'':`<button id="vd" aria-label="Video call">${ic('video')}</button><button id="vc" aria-label="Voice call">${ic('call')}</button><button id="mn" aria-label="More options">${ic('dots')}</button><div class="menu" id="menu" hidden><button id="ad">Add to my chats</button><button id="bl">Block or unblock</button></div>`}</header><div class="msgs"></div><button id="rq" class="row" hidden></button><div class="emo" hidden>${['😀','😂','😍','😊','😎','😢','😡','🙏','👍','👌','👏','💪','❤️','🔥','🎉','🤝'].map(e=>`<button type="button">${e}</button>`).join('')}</div><form class="bar"><div class="pill"><button type="button" id="em" aria-label="Emoji">${ic('smile')}</button><input id="tx" placeholder="Message" autocomplete="off">${file('ph',ic('clip'))}${file('cm',ic('cam'))}</div><button class="neon" id="go" aria-label="Send or record">${ic('mic')}</button></form>`);
 v.classList.add('chat');
 const q=x=>v.querySelector(x);
-if(g&&g.type==='community'&&g.owner!==me)q('form').hidden=true;
+if(g&&g.type==='community'&&!isAdmin(g,me))q('form').hidden=true;
+[q('#dp'),q('header .gr')].forEach(e=>{e.style.cursor='pointer';e.onclick=()=>details(id)});
 const send=extra=>{const m={p:g?G[id].members:[me,id],from:me,to:id,text:'',img:'',st:0,at:FV.serverTimestamp(),...extra};if(g){m.g=true;m.n=my.name}else if(!(my.contacts||[]).includes(id))mine().update({contacts:FV.arrayUnion(id)});if(reply){m.q=reply;reply=null;q('#rq').hidden=true}db.collection('messages').add(m).catch(()=>alert('Message not sent'))};
 q('#x').onclick=()=>{open=null;if(rec){rec.cancel=true;rec.stop()}v.remove();list()};
 q('#tx').oninput=()=>q('#go').innerHTML=ic(q('#tx').value?'send':'mic');
@@ -130,7 +176,7 @@ v.querySelectorAll('.emo button').forEach(b=>b.onclick=()=>{q('#tx').value+=b.te
 if(!g){q('#vc').onclick=()=>call(id,false);q('#vd').onclick=()=>call(id,true);
 q('#mn').onclick=()=>{q('#ad').hidden=(my.contacts||[]).includes(id);q('#menu').hidden=!q('#menu').hidden};
 q('#ad').onclick=()=>{q('#menu').hidden=true;mine().update({contacts:FV.arrayUnion(id)}).catch(fail)};
-q('#bl').onclick=()=>{q('#menu').hidden=true;const b=(my.blocked||[]).includes(id);if(confirm(b?'Unblock this user?':'Block this user?'))mine().update({blocked:b?FV.arrayRemove(id):FV.arrayUnion(id)}).catch(fail)}}
+q('#bl').onclick=()=>{q('#menu').hidden=true;toggleBlock(id)}}
 q('.msgs').onclick=e=>{const b=e.target.closest('[data-m]');if(!b||e.target.closest('audio'))return;const m=msgs.find(x=>x.id===b.dataset.m);reply={n:m.from===me?my.name:m.n||info(id).name,t:(m.text||(m.aud?'Voice note':'Photo')).slice(0,80)};q('#rq').textContent='Replying: '+reply.t+' (tap to cancel)';q('#rq').hidden=false};
 head();thread()}
 function head(){if(!$('#who'))return;const u=info(open);$('#who').textContent=u.name;$('#dp').innerHTML=av(u);$('#pr').textContent=G[open]?(u.type==='community'?'Code: '+u.code+', ':'')+u.members.length+' members':presence(u)}
@@ -201,11 +247,11 @@ const read=new Set(msgs.filter(m=>m.read).map(m=>m.id));
 msgs=q.docs.map(d=>{const x=d.data();return{...x,id:d.id,time:ms(x.at),pending:d.metadata.hasPendingWrites,read:read.has(d.id)||x.st===2}}).sort((a,b)=>a.time-b.time);
 if(!first&&window.Notification&&Notification.permission==='granted'&&document.hidden&&msgs.some(m=>m.to===me&&m.st===0))try{new Notification('Zappio: new message')}catch(e){}
 first=false;mark();thread();list()},fail),
-db.collection('groups').where('members','array-contains',me).onSnapshot(q=>{G={};q.forEach(d=>G[d.id]=d.data());mark();list();if(open){head();thread()}},fail),
+db.collection('groups').where('members','array-contains',me).onSnapshot(q=>{G={};q.forEach(d=>G[d.id]=d.data());mark();list();if(open){head();thread()}refresh()},fail),
 db.collection('calls').doc(me).onSnapshot(incoming,fail)]}
 
 document.addEventListener('visibilitychange',()=>{ping();if(!document.hidden)thread()});
-auth.onAuthStateChanged(async u=>{unsub.forEach(f=>f());unsub=[];Object.values(watched).flat().forEach(f=>f());watched={};G={};stats={};clearInterval(beat);hang();users={};msgs=[];my={};open=null;me=u?.uid;
+auth.onAuthStateChanged(async u=>{unsub.forEach(f=>f());unsub=[];Object.values(watched).flat().forEach(f=>f());watched={};G={};stats={};clearInterval(beat);hang();users={};msgs=[];my={};open=null;shown=null;me=u?.uid;
 if(!u)return login();
 try{const d=(await mine().get()).data();if(newName||!d?.name)await mine().set({name:newName||u.email.split('@')[0]},{merge:true});newName='';await ping();my=(await mine().get()).data();my.light??=true;app.className=my.light?'light':'';await makeCode();}catch(e){fail(e)}
 beat=setInterval(()=>{if(!document.hidden)ping();list();if(open)head()},30000);tab='chats';shell();start()});
