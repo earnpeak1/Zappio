@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "918616732914",
+    "project_id": "zappio-c40b6",
+    "storage_bucket": "zappio-c40b6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:918616732914:android:dffbb674b33fbabb250c6b",
+        "android_client_info": {
+          "package_name": "com.zappio.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAnm5UJ-54d3Gr4lfPFugTxiw_gHjL7CCQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
