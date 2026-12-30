@@ -52,8 +52,8 @@ jobs:
                   applicationId 'com.zappio.app'
                   minSdk 24
                   targetSdk 34
-                  versionCode 100 + ${{ github.run_number }}
-                  versionName '1.${{ github.run_number }}'
+                  versionCode __CODE__
+                  versionName '1.__RUN__'
               }
               signingConfigs {
                   zap {
@@ -236,7 +236,7 @@ jobs:
 
                       @JavascriptInterface
                       public int version() {
-                          return 100 + ${{ github.run_number }};
+                          return __CODE__;
                       }
 
                       @JavascriptInterface
@@ -645,6 +645,8 @@ jobs:
                 android:pathData="M4,3h16a2,2 0 0 1 2,2v11a2,2 0 0 1 -2,2H8l-5,4V5a2,2 0 0 1 1,-2zM13,6l-5,6h3l-1,4 6,-7h-3z"/>
           </vector>
           EOF
+
+          sed -i "s/__CODE__/$((100 + GITHUB_RUN_NUMBER))/g; s/__RUN__/$GITHUB_RUN_NUMBER/g" app/build.gradle app/src/main/java/com/zappio/app/MainActivity.java
 
       - name: Signing key
         env:
