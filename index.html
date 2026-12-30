@@ -53,6 +53,13 @@ video{width:100%;flex:1;min-height:0;background:#000}
 .card{border:1px solid #ffffff22;border-radius:26px;background:#0b140fdd;margin-bottom:10px;padding:4px 14px;text-align:left}.card>button{display:flex;gap:14px;align-items:center;width:100%;padding:10px 0;text-align:left}.ib{display:grid;place-items:center;width:48px;height:48px;border:2px solid #14ff4a;border-radius:16px;color:#14ff4a}.card .grid{padding-bottom:10px}
 .pro .danger button{color:#ff4d55;padding:15px 6px}.danger button+button{border-top:1px solid #ffffff22}
 .pm{position:absolute;right:10px;top:62px;background:#0b140f;border:1px solid #14ff4a66;border-radius:14px;display:grid;z-index:6}.pm button{text-align:left;padding:14px 18px}
+.callx{z-index:9;color:#fff;align-items:center;background:radial-gradient(130% 14% at 0 78%,#0a53,#0000 70%),radial-gradient(130% 14% at 100% 70%,#0a54,#0000 70%),radial-gradient(90% 20% at 50% 105%,#0a46,#0000 70%),#050b09}
+.callx header{width:100%;position:relative;z-index:2;text-align:center}.callx header b{font-size:22px}.callx header small{color:#ddd}.callx #min{width:44px;height:44px;border-radius:50%;background:#1a2220cc;color:#fff;font-size:22px}
+.callx .who{position:relative;z-index:1;text-align:center;margin-top:28px;flex:1}.who .av{width:180px;height:180px;margin:auto;font-size:60px;border:5px solid #14e84a;box-shadow:0 0 30px #14e84a;color:#fff;background:#122}.who h2{font-size:34px;margin-top:18px}.cst{font-size:20px;color:#bbb;margin-top:8px}
+.cbar{position:relative;z-index:2;display:flex;justify-content:space-evenly;width:100%;padding:16px 6px 36px}.cb{display:grid;justify-items:center;gap:6px;color:#fff!important;font-size:13px}.cb span{display:grid;place-items:center;width:62px;height:62px;border-radius:50%;background:#1a2220dd}.cb.off span{background:#fff;color:#000}.cb.end span{background:#e5232f}.cb.ok span{background:#14b84a}.cb.end svg{transform:rotate(135deg)}
+.callx video{position:absolute;width:1px;height:1px;opacity:0;flex:none}.callx.vid #rv{inset:0;width:100%;height:100%;opacity:1;object-fit:cover;background:none}.callx.vid #lv{right:12px;top:80px;width:110px;height:160px;opacity:1;object-fit:cover;border-radius:14px;z-index:2}
+.callx.vid.live .who .av,.callx.vid.live .who h2{display:none}.callx.vid.live .who{text-shadow:0 1px 4px #000}
+.callx.mini{inset:0 0 auto;height:44px;background:#14843a;justify-content:center}.callx.mini>header,.callx.mini>.cbar,.callx.mini .av{display:none}.callx.mini .who{margin:0;display:flex;gap:10px;align-items:center;flex:none}.callx.mini h2,.callx.mini p{font-size:15px;margin:0;color:#fff}.callx.mini.vid video{opacity:0;width:1px;height:1px}.callx.mini.vid.live .who h2{display:block}
 </style></head><body><div id="app"></div>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -250,20 +257,53 @@ on('bs',()=>{const ids=[...app.querySelectorAll('main input:checked')].map(c=>c.
 
 let pc,stream,callUnsub,callUI;
 function log(name,v,dir){try{const k='calls'+me,h=JSON.parse(localStorage[k]||'[]');h.unshift({name,v,dir,at:Date.now()});localStorage[k]=JSON.stringify(h.slice(0,30))}catch(e){}list()}
-function hang(ref){if(callUnsub)callUnsub();callUnsub=null;pc?.close();stream?.getTracks().forEach(t=>t.stop());callUI?.remove();pc=stream=callUI=null;ref?.delete().catch(()=>{})}
-async function setup(v,title,ref){callUI=sheet(`<header><b>${esc(title)}</b></header><video id="rv" autoplay playsinline></video><video id="lv" autoplay playsinline muted style="flex:.4"></video><div class="bar"><button class="neon" id="end" style="flex:1;background:#e53945;color:#fff">End call</button></div>`);
-callUI.querySelector('#end').onclick=()=>hang(ref);
-stream=await navigator.mediaDevices.getUserMedia({audio:true,video:v});callUI.querySelector('#lv').srcObject=stream;
-pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});stream.getTracks().forEach(t=>pc.addTrack(t,stream));
-pc.ontrack=e=>callUI.querySelector('#rv').srcObject=e.streams[0]}
-async function sdp(d){await pc.setLocalDescription(d);await new Promise(r=>{if(pc.iceGatheringState==='complete')return r();pc.onicegatheringstatechange=()=>pc.iceGatheringState==='complete'&&r();setTimeout(r,3000)});return JSON.stringify(pc.localDescription)}
-async function call(id,v){if(pc)return;const ref=db.collection('calls').doc(id),name=users[id].name;
-try{await setup(v,'Calling '+name,ref);await ref.set({from:me,video:v,offer:await sdp(await pc.createOffer()),at:FV.serverTimestamp()});log(name,v,'Outgoing');
-callUnsub=ref.onSnapshot(d=>{if(!d.exists)return hang();const a=d.data().answer;if(a&&!pc.currentRemoteDescription)pc.setRemoteDescription(JSON.parse(a))})}catch(e){hang(ref);fail(e)}}
+// ===== CALLS =====
+// Free TURN account (metered.ca) ke credentials yahan paste karein:
+const TURN={username:'fed8d09c632908f4fbfe3046',credential:'sU4494g1EBSssgh+'};
+const iceServers=()=>[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.relay.metered.ca:80'},...(TURN.username?[{urls:['turn:global.relay.metered.ca:80','turn:global.relay.metered.ca:80?transport=tcp','turn:global.relay.metered.ca:443','turns:global.relay.metered.ca:443?transport=tcp'],...TURN}]:[])];
+let callTimer,ringTimeout;
+function callState(t){const e=callUI?.querySelector('.cst');if(e)e.textContent=t}
+function hang(ref){if(callUnsub)callUnsub();callUnsub=null;clearInterval(callTimer);clearTimeout(ringTimeout);pc?.close();stream?.getTracks().forEach(t=>t.stop());callUI?.remove();pc=stream=callUI=null;ref?.delete().catch(()=>{})}
+const cbtn=(id,icon,label,cls='')=>`<button class="cb ${cls}" id="${id}"><span>${ic(icon)}</span>${label}</button>`;
+function callScreen(id,v,state,ref,buttons){const u=users[id]||{name:'Zappio user'};
+callUI=sheet(`<video id="rv" autoplay playsinline></video><video id="lv" autoplay playsinline muted></video>
+<header><button id="min" aria-label="Minimize">&#8964;</button><div class="gr"><b>Zappio</b><small>${ic(v?'video':'call')} ${v?'Video':'Audio'} Call</small></div><span style="width:44px"></span></header>
+<div class="who">${av(u)}<h2>${esc(u.name)}</h2><p class="cst">${state}</p></div><div class="cbar">${buttons}</div>`);
+callUI.classList.add('callx');if(v)callUI.classList.add('vid');
+const ui=callUI;ui.querySelector('#min').onclick=e=>{e.stopPropagation();ui.classList.add('mini')};ui.onclick=()=>{ui.classList.remove('mini');ui.querySelector('#rv').play().catch(()=>{})};
+const end=ui.querySelector('#end');if(end)end.onclick=()=>hang(ref)}
+const controls=v=>cbtn('mute','mic','Mute')+(v?cbtn('camo','video','Camera'):'')+cbtn('end','call','End Call','end')+(v?cbtn('flip','cam','Flip'):'');
+async function setup(v,ref){const ui=callUI;let face='user';
+const s=await navigator.mediaDevices.getUserMedia({audio:true,video:v&&{facingMode:face}});
+if(callUI!==ui){s.getTracks().forEach(t=>t.stop());throw new Error('ended')}
+stream=s;const q=x=>ui.querySelector(x);q('#lv').srcObject=s;
+const conn=pc=new RTCPeerConnection({iceServers:iceServers()});s.getTracks().forEach(t=>conn.addTrack(t,s));
+conn.ontrack=e=>{const r=q('#rv');r.srcObject=e.streams[0];r.play().catch(()=>callState('Tap screen for sound'))};
+conn.oniceconnectionstatechange=()=>{if(pc!==conn)return;const x=conn.iceConnectionState;
+if((x==='connected'||x==='completed')){ui.classList.add('live');if(!callTimer||!ui._on){ui._on=true;const t0=Date.now(),tick=()=>{const n=Math.floor((Date.now()-t0)/1000);callState(String(n/60|0).padStart(2,'0')+':'+String(n%60).padStart(2,'0'))};tick();callTimer=setInterval(tick,1000)}}
+else if(x==='failed'){alert('Call connect nahi ho saki. Network check karein (TURN server zaroori ho sakta hai).');hang(ref)}};
+const toggle=(id,kind)=>{const b=q(id);if(b)b.onclick=()=>{const t=stream.getTracks().find(t=>t.kind===kind);t.enabled=!t.enabled;b.classList.toggle('off',!t.enabled)}};
+toggle('#mute','audio');toggle('#camo','video');
+if(q('#flip'))q('#flip').onclick=async()=>{try{face=face==='user'?'environment':'user';const old=stream.getVideoTracks()[0];old.stop();const n=(await navigator.mediaDevices.getUserMedia({video:{facingMode:face}})).getVideoTracks()[0];n.enabled=old.enabled;if(callUI!==ui)return n.stop();await conn.getSenders().find(x=>x.track?.kind==='video').replaceTrack(n);stream.removeTrack(old);stream.addTrack(n);q('#lv').srcObject=stream}catch(e){alert('Camera switch nahi hua')}}}
+async function sdp(d){const c=pc;await c.setLocalDescription(d);await new Promise(r=>{if(c.iceGatheringState==='complete')return r();c.onicegatheringstatechange=()=>c.iceGatheringState==='complete'&&r();setTimeout(r,3000)});return JSON.stringify(c.localDescription)}
+async function call(id,v){if(pc||callUI)return;const ref=db.collection('calls').doc(id),name=users[id].name;
+callScreen(id,v,'Calling...',ref,controls(v));const ui=callUI;
+try{await setup(v,ref);const offer=await sdp(await pc.createOffer());if(callUI!==ui)return;
+await ref.set({from:me,video:v,offer,at:FV.serverTimestamp()});if(callUI!==ui)return ref.delete();log(name,v,'Outgoing');
+ringTimeout=setTimeout(()=>{if(callUI===ui){hang(ref);alert('No answer')}},60000);
+callUnsub=ref.onSnapshot(d=>{if(!d.exists)return hang();const x=d.data();if(x.from!==me)return;
+if(x.answer){clearTimeout(ringTimeout);if(!ui._ans){ui._ans=true;callState('Connecting...');pc.setRemoteDescription(JSON.parse(x.answer)).catch(e=>{hang(ref);fail(e)})}}
+else if(x.ringing)callState('Ringing...')})}
+catch(e){if(callUI===ui){hang(ref);fail(e)}}}
 async function incoming(d){const ref=d.ref,c=d.data();if(!c){if(callUnsub==null&&callUI)hang();return}
-if(c.answer||pc||callUI||Date.now()-ms(c.at)>60000)return;const name=users[c.from]?.name||'Zappio user';log(name,c.video,'Incoming');
-if(!confirm(name+(c.video?' video':' voice')+' call. Answer?'))return ref.delete();
-try{await setup(c.video,name,ref);await pc.setRemoteDescription(JSON.parse(c.offer));await ref.update({answer:await sdp(await pc.createAnswer())})}catch(e){hang(ref);fail(e)}}
+if(c.answer||pc||callUI||Date.now()-ms(c.at)>60000)return;watch(c.from);
+if(!users[c.from]){try{users[c.from]=(await db.collection('users').doc(c.from).get()).data()}catch(e){}if(pc||callUI)return}
+const name=users[c.from]?.name||'Zappio user';log(name,c.video,'Incoming');
+callScreen(c.from,c.video,'Incoming call...',ref,cbtn('end','call','Decline','end')+cbtn('acc','call','Accept','ok'));const ui=callUI;
+ref.update({ringing:true}).catch(()=>{});
+ringTimeout=setTimeout(()=>{if(callUI===ui)hang()},60000);
+ui.querySelector('#acc').onclick=async()=>{clearTimeout(ringTimeout);ui.querySelector('.cbar').innerHTML=controls(c.video);ui.querySelector('#end').onclick=()=>hang(ref);callState('Connecting...');ui.querySelector('#rv').play().catch(()=>{});
+try{await setup(c.video,ref);await pc.setRemoteDescription(JSON.parse(c.offer));const answer=await sdp(await pc.createAnswer());if(callUI===ui)await ref.update({answer})}catch(e){if(callUI===ui){hang(ref);fail(e)}}}}
 
 function start(){let first=true;watch(me);
 unsub=[db.collection('messages').where('p','array-contains',me).onSnapshot({includeMetadataChanges:true},q=>{
