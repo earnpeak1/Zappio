@@ -76,6 +76,33 @@ header{box-shadow:0 1px 0 var(--l)}
 .sw button.on{border-color:var(--t)}
 main h3{margin:16px 16px 6px;color:var(--g);font-size:13px}
 </style>
+<style>
+input[type=checkbox][data-k],input[data-pp],#lm{appearance:none;width:46px;height:26px;border-radius:20px;background:#8884;position:relative;flex:none;border:0}
+input[data-k]:after,input[data-pp]:after,#lm:after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
+input[data-k]:checked,input[data-pp]:checked,#lm:checked{background:var(--g)}
+input[data-k]:checked:after,input[data-pp]:checked:after,#lm:checked:after{left:23px}
+main>.set,main>div>.set{margin:0 12px;width:calc(100% - 24px);border-radius:0;border-width:0 0 1px;min-height:62px}
+main h3{text-transform:uppercase;letter-spacing:1px}
+.set>svg{width:38px;height:38px;padding:8px;border-radius:12px;background:var(--l);flex:none}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);padding:14px 6px;text-align:center}
+.quick button{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13px}
+.quick svg{width:58px;height:58px;padding:17px;border-radius:50%;background:var(--c);border:1px solid var(--l)}
+.cl{display:flex;align-items:center;gap:12px;padding:10px 16px}
+.cl .gr{display:flex;flex-direction:column;text-align:left}
+.cl.miss b,.cl.miss i{color:#f0245a}.cl i{font-style:normal}
+</style>
+<style>
+.chat .m img[alt=Photo]{display:block;width:220px;max-width:100%;height:240px;object-fit:cover;border-radius:10px}
+.chat .emo{display:flex;flex-direction:column;flex:none;height:40vh;padding:0}.chat .emo[hidden]{display:none}
+.etabs{display:flex}.etabs button{flex:1;width:auto!important;font-size:20px}
+.egrid{overflow-y:auto;display:grid;grid-template-columns:repeat(8,1fr)}.chat .egrid button{width:auto;font-size:26px;padding:6px 0}
+.full{position:fixed;inset:0;z-index:99;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff}
+.full img,.full canvas{max-width:100%;max-height:72vh;touch-action:none}
+.full .bar{display:flex;gap:8px;padding:10px;width:100%;justify-content:center}
+.full button{padding:10px 14px;border-radius:20px;background:#333;color:#fff}.full button.on{background:var(--g)}
+.full input[type=text]{flex:1;padding:12px;border-radius:20px;background:#222;color:#fff}
+#menu{max-height:70vh;overflow-y:auto}
+</style>
 </head><body><div id="app"><div style="margin:auto;text-align:center"><img src="icon-192.png" alt="" width="96" height="96"><p style="margin-top:12px;color:var(--g)">Zappio load ho raha hai...</p></div></div>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -133,7 +160,7 @@ let actAt={},myAct=null,player=null;
 function setAct(k,to){if(!me)return;const now=Date.now();if(k){if(myAct&&myAct.k===k&&myAct.to===to&&now-myAct.at<3000)return;myAct={k,to,at:now}}else{if(!myAct)return;myAct=null}mine().set({act:myAct},{merge:true}).catch(()=>{})}
 function activity(c){const g=G[c];for(const i of g?g.members:[c]){const u=users[i];if(i===me||!u?.act||u.act.to!==(g?c:me)||Date.now()-(actAt[i]||0)>7000)continue;return (g?esc(u.name)+' ':'')+(u.act.k==='voice'?ic('mic')+' recording voice...':'typing...')}return ''}
 function watch(id){if(watched[id])return;const redraw=()=>{list();if(open)head();refresh()};
-watched[id]=[db.collection('users').doc(id).onSnapshot(d=>{if(!d.exists)return;const old=users[id],n=d.data();if(old&&n.act&&n.act.at!==old.act?.at){actAt[id]=Date.now();setTimeout(()=>{list();head()},7500)}users[id]=n;if(id===me){my=users[me];my.light??=true;app.className=my.light?'light':'';(my.contacts||[]).forEach(watch)}redraw()},fail),db.collection('status').doc(id).onSnapshot(d=>{if(d.exists)stats[id]=d.data();redraw()},()=>{})]}
+watched[id]=[db.collection('users').doc(id).onSnapshot(d=>{if(!d.exists)return;const old=users[id],n=d.data();if(old&&n.act&&n.act.at!==old.act?.at){actAt[id]=Date.now();setTimeout(()=>{list();head()},7500)}users[id]=mask(id,n);if(id===me){my=users[me];my.light??=true;app.className=my.light?'light':'';(my.contacts||[]).forEach(watch)}redraw()},fail),db.collection('status').doc(id).onSnapshot(d=>{if(d.exists)stats[id]=d.data();redraw()},()=>{})]}
 function list(){const box=$('#list');if(!box)return;
 if(tab==='chats'){const last=id=>msgs.filter(m=>inChat(m,id)).at(-1),mineC=my.contacts||[];
 const req=[...new Set(msgs.filter(m=>!m.g&&m.to===me&&!mineC.includes(m.from)).map(m=>m.from))];req.forEach(watch);
@@ -220,7 +247,7 @@ q('form').onsubmit=e=>{e.preventDefault();const t=q('#tx').value.trim();if(!t)re
   recorder(v,id,send);
   q('#em').onclick=()=>q('.emo').hidden=!q('.emo').hidden;
 v.querySelectorAll('.emo button').forEach(b=>b.onclick=()=>{q('#tx').value+=b.textContent;q('#tx').oninput()});
-['#ph','#cm'].forEach(x=>photo(q(x),700,img=>send({img})));q('#cm').setAttribute('capture','environment');
+['#ph','#cm'].forEach(x=>editPhoto(q(x),send));q('#cm').setAttribute('capture','environment');
 if(!g){q('#vc').onclick=()=>call(id,false);q('#vd').onclick=()=>call(id,true);
 q('#mn').onclick=()=>{q('#ad').hidden=(my.contacts||[]).includes(id);q('#menu').hidden=!q('#menu').hidden};
 q('#ad').onclick=()=>{q('#menu').hidden=true;mine().update({contacts:FV.arrayUnion(id)}).catch(fail)};
@@ -305,7 +332,7 @@ on('ex',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new 
 on('bs',()=>{const ids=[...app.querySelectorAll('main input:checked')].map(c=>c.value),text=$('#bt').value.trim();if(!ids.length||!text)return alert('Pick people and write a message');Promise.all(ids.map(id=>db.collection('messages').add({p:[me,id],from:me,to:id,text,img:'',st:0,at:FV.serverTimestamp()}))).then(()=>{alert('Broadcast sent');shell()}).catch(()=>alert('Some messages were not sent'))})}
 
 let pc,stream,callUnsub,callUI;
-function log(name,v,dir){try{const k='calls'+me,h=JSON.parse(localStorage[k]||'[]');h.unshift({name,v,dir,at:Date.now()});localStorage[k]=JSON.stringify(h.slice(0,30))}catch(e){}list()}
+function log(name,v,dir,id){try{const k='calls'+me,h=JSON.parse(localStorage[k]||'[]');h.unshift({id,name,v,dir,at:Date.now()});localStorage[k]=JSON.stringify(h.slice(0,30))}catch(e){}list()}
 // ===== CALLS =====
 // Free TURN account (metered.ca) ke credentials yahan paste karein:
 const TURN={username:'fed8d09c632908f4fbfe3046',credential:'sU4494g1EBSssgh+'};
@@ -350,7 +377,7 @@ async function sdp(d){const c=pc;await c.setLocalDescription(d);await new Promis
 async function call(id,v){if(pc||callUI)return;const ref=db.collection('calls').doc(id),name=users[id].name;
 callScreen(id,v,'Calling...',ref,controls(v));const ui=callUI;
 try{await setup(v,ref);const offer=await sdp(await pc.createOffer());if(callUI!==ui)return;
-await ref.set({from:me,video:v,offer,at:FV.serverTimestamp()});if(callUI!==ui)return ref.delete();log(name,v,'Outgoing');notify({call:id});
+await ref.set({from:me,video:v,offer,at:FV.serverTimestamp()});if(callUI!==ui)return ref.delete();log(name,v,'Outgoing',id);notify({call:id});
 ringTimeout=setTimeout(()=>{if(callUI===ui){hang(ref);alert('No answer')}},60000);
 callUnsub=ref.onSnapshot(d=>{if(!d.exists)return hang();const x=d.data();if(x.from!==me)return;
 if(x.answer){clearTimeout(ringTimeout);if(!ui._ans){ui._ans=true;callState('Connecting...');pc.setRemoteDescription(JSON.parse(x.answer)).catch(e=>{hang(ref);fail(e)})}}
@@ -359,11 +386,11 @@ catch(e){if(callUI===ui){hang(ref);callFail(e)}}}
 async function incoming(d){const ref=d.ref,c=d.data();if(!c){if(callUnsub==null&&callUI)hang();return}
 if(c.answer||pc||callUI||Date.now()-ms(c.at)>60000)return;watch(c.from);
 if(!users[c.from]){try{users[c.from]=(await db.collection('users').doc(c.from).get()).data()}catch(e){}if(pc||callUI)return}
-const name=users[c.from]?.name||'Zappio user';log(name,c.video,'Incoming');
+const name=users[c.from]?.name||'Zappio user';if((my.noCall||[]).includes(c.from))return;log(name,c.video,'Missed',c.from);
 callScreen(c.from,c.video,'Incoming call...',ref,cbtn('end','call','Decline','end')+cbtn('acc','call','Accept','ok'));const ui=callUI;
 ref.update({ringing:true}).catch(()=>{});
 ringTimeout=setTimeout(()=>{if(callUI===ui)hang()},60000);
-ui.querySelector('#acc').onclick=async()=>{clearTimeout(ringTimeout);ui.querySelector('.cbar').innerHTML=controls(c.video);ui.querySelector('#end').onclick=()=>hang(ref);callState('Connecting...');ui.querySelector('#rv').play().catch(()=>{});
+ui.querySelector('#acc').onclick=async()=>{try{const k='calls'+me,x=JSON.parse(localStorage[k]);x[0].dir='Incoming';localStorage[k]=JSON.stringify(x)}catch(e){}clearTimeout(ringTimeout);ui.querySelector('.cbar').innerHTML=controls(c.video);ui.querySelector('#end').onclick=()=>hang(ref);callState('Connecting...');ui.querySelector('#rv').play().catch(()=>{});
 try{await setup(c.video,ref);await pc.setRemoteDescription(JSON.parse(c.offer));const answer=await sdp(await pc.createAnswer());if(callUI===ui)await ref.update({answer})}catch(e){if(callUI===ui){hang(ref);callFail(e)}}}}
 
 // ===== PUSH NOTIFICATIONS =====
@@ -434,5 +461,148 @@ m.querySelectorAll('[data-s2]').forEach(b=>b.onclick=()=>{const e=E[b.dataset.s2
 }else if(k==='notifications')m.innerHTML='<p style="padding:16px">App band hone par message aur call ki notification aati hai. Awaaz ya vibration badalne ke liye phone ki Settings → Apps → Zappio → Notifications kholein. Background usage ON rakhein.</p>';
 else m.innerHTML='<p style="padding:16px">One tick: sent. Two ticks: delivered. Blue ticks: seen.<br><br>Contact add karne ke liye us ka code istemal karein.<br><br>Calls aur messages app band hone par bhi notify hote hain (Android app mein).</p>';
 };
+</script>
+<script>
+const RATE=22050;
+const RINGS={neon:['Neon Beat',[880,1175,1319,1760,0,1319,1760,0],.14],bells:['Crystal Bells',[1568,1319,1047,1319,1568,2093,0,0],.2],siren:['Loud Alert',[900,1300,900,1300,900,1300,0,0],.18],classic:['Classic Phone',[1400,1800,1400,1800,1400,1800,0,0,0,0],.08],rise:['Rising Star',[523,659,784,1047,1319,1568,2093,0],.17],party:['Party Pop',[784,784,0,988,1175,0,1568,1175],.15]};
+const DINGS={ding:['Ding',[1568,2093],.5],pop:['Pop',[600,1200],.5],chime:['Chime',[1047,1319,1568,2093],.3],alert:['Loud Alert',[1760,0,1760],.35],drop:['Drop',[1800,1200,800],.33]};
+function wav(a){const b=new DataView(new ArrayBuffer(44+a.length*2)),w=(o,s)=>[...s].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));
+w(0,'RIFF');b.setUint32(4,36+a.length*2,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,RATE,true);b.setUint32(28,RATE*2,true);b.setUint16(32,2,true);b.setUint16(34,16,true);w(36,'data');b.setUint32(40,a.length*2,true);
+let p=0;for(const v of a)p=Math.max(p,Math.abs(v));const k=p?31000/p:0;a.forEach((v,i)=>b.setInt16(44+i*2,v*k,true));return new Blob([b],{type:'audio/wav'})}
+function synth([,notes,step],secs){const a=new Float32Array(secs*RATE|0),n=step*RATE|0;
+for(let i=0;i<a.length;i++){const f=notes[(i/n|0)%notes.length],t=i/RATE,e=Math.min(1,(i%n)/200)*(1-(i%n)/n*.6);a[i]=f?(Math.sin(6.283*f*t)+.4*Math.sin(12.566*f*t)+.2*Math.sin(18.85*f*t))*e:0}return wav(a)}
+async function cut(file,start,secs,minimum){const ctx=new AudioContext();const src=await ctx.decodeAudioData(await file.arrayBuffer());ctx.close();
+const len=Math.max(minimum,Math.min(secs,src.duration-start));const off=new OfflineAudioContext(1,len*RATE|0,RATE),s=off.createBufferSource();s.buffer=src;
+if(src.duration-start<len){s.loop=true;s.loopStart=start;s.loopEnd=src.duration}s.connect(off.destination);s.start(0,start);return wav((await off.startRendering()).getChannelData(0))}
+const toneKey=k=>'/tone-'+k;
+const toneGet=async k=>(await (await caches.open('ztones')).match(toneKey(k)))?.blob();
+async function toneSet(k,blob,name){const c=await caches.open('ztones');if(blob)await c.put(toneKey(k),new Response(blob));else await c.delete(toneKey(k));
+localStorage['z_tn_'+k]=name;
+let ok=true;if(window.ZappioNative&&ZappioNative.setTone){const d=blob?await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(blob)}):'';ok=ZappioNative.setTone(k,d)}
+alert(ok?'Tone set: '+name:'App band hone wali notification mein ye tone set nahi ho saki')}
+let player2;
+async function play(blob,loop){stopTone();if(!blob)return;player2=new Audio(URL.createObjectURL(blob));player2.loop=loop;player2.play().catch(()=>{})}
+function stopTone(){if(player2){player2.pause();player2=null}}
+ITEMS.splice(5,0,['tones','bell','Ringtones','Call ringtone and message tone']);
+const toneBase=page;
+page=function(k){stopTone();if(k!=='tones')return toneBase(k);
+topBar('Ringtones',()=>{stopTone();shell()});const m=$('main');
+const block=(kind,title,list)=>'<h3>'+title+' (abhi: '+esc(pref('tn_'+kind,'Default'))+')</h3>'+Object.entries(list).map(([i,t])=>'<div class="set"><span class="gr"><b>'+t[0]+'</b></span><button data-try="'+kind+':'+i+'">▶ Play</button> <button data-use="'+kind+':'+i+'">Set</button></div>').join('')+
+'<div class="form"><label class="row">📁 Add from mobile<input type="file" accept="audio/*" data-file="'+kind+'" hidden></label><label class="row">🎬 Extract from video<input type="file" accept="video/*" data-file="'+kind+'" hidden></label><button data-reset="'+kind+'">Default tone</button></div>';
+m.innerHTML='<div class="form"><label>Start second (apni file ke liye)<input id="st" type="number" min="0" value="0"></label><label>Call tone ki lambai (30–45 sec)<input id="ln2" type="number" min="30" max="45" value="40"></label><button id="stp">■ Stop</button></div>'+block('ring','CALL RINGTONE',RINGS)+block('msg','MESSAGE TONE',DINGS);
+const make=v=>{const [kind,i]=v.split(':');return [kind,synth((kind==='ring'?RINGS:DINGS)[i],kind==='ring'?32:1.2),(kind==='ring'?RINGS:DINGS)[i][0]]};
+$('#stp').onclick=stopTone;
+m.querySelectorAll('[data-try]').forEach(b=>b.onclick=()=>play(make(b.dataset.try)[1],false));
+m.querySelectorAll('[data-use]').forEach(b=>b.onclick=async()=>{const [kind,blob,n]=make(b.dataset.use);stopTone();await toneSet(kind,blob,n);page('tones')});
+m.querySelectorAll('[data-reset]').forEach(b=>b.onclick=async()=>{await toneSet(b.dataset.reset,null,'Default');page('tones')});
+m.querySelectorAll('[data-file]').forEach(x=>x.onchange=async()=>{const f=x.files[0],kind=x.dataset.file;if(!f)return;if(f.size>80e6)return alert('File 80 MB se chhoti honi chahiye');
+const start=Math.max(0,+$('#st').value||0),secs=kind==='ring'?Math.min(45,Math.max(30,+$('#ln2').value||40)):1.5;
+try{const blob=await cut(f,start,secs,kind==='ring'?30:.5);await toneSet(kind,blob,f.name.slice(0,30));play(blob,false);page('tones')}catch(e){alert('Is file se audio nahi nikli. Start second kam karein ya doosri file chunein.')}});
+};
+// App khuli ho to bhi chuni hui tone bajay
+let ringing=false;
+new MutationObserver(()=>{const on=!!document.getElementById('acc');if(on===ringing)return;ringing=on;if(on)toneGet('ring').then(b=>{if(ringing)play(b,true)});else stopTone()}).observe(app,{childList:true,subtree:true});
+let seenAt=Date.now();
+setInterval(()=>{const n=msgs.filter(x=>x.to===me&&x.time>seenAt);if(!n.length)return;seenAt=Math.max(...n.map(x=>x.time));if(!document.hidden&&!ringing)toneGet('msg').then(b=>play(b,false))},1000);
+</script>
+<script>
+function mask(id,n){if(id===me)return n;const has=k=>(n[k]||[]).includes(me),x={...n};
+if(n.dpNone||has('hideDp'))x.dp='';if(n.aboutNone||has('hideAbout'))x.about='';if(n.codeNone||has('hideCode'))x.code='';if(has('hideSeen'))x.hide=true;return x}
+const contacts=()=>Object.entries(users).filter(([i])=>i!==me);
+const callBtn=(i,v)=>'<button data-call="'+i+'" data-v="'+(v?1:'')+'" aria-label="'+(v?'Video':'Voice')+' call">'+ic(v?'video':'call')+'</button>';
+function wire(box){box.querySelectorAll('[data-call]').forEach(b=>b.onclick=()=>{const i=b.dataset.call;if(users[i])call(i,!!b.dataset.v);else alert('Ye contact abhi load nahi hua')})}
+const baseList=list;let callView='';
+list=function(){const box=$('#list');if(!box||tab!=='calls')return baseList();
+let h=[];try{h=JSON.parse(localStorage['calls'+me]||'[]')}catch(e){}
+const favs=my.favCalls||[],person=([i,u])=>'<div class="cl">'+av(u)+'<span class="gr"><b>'+esc(u.name)+'</b><small>'+esc(u.about||'Zappio')+'</small></span><button data-fav="'+i+'" aria-label="Favorite">'+(favs.includes(i)?'♥':'♡')+'</button>'+callBtn(i)+callBtn(i,1)+'</div>';
+const q=[['pick','call','Call'],['sch','cal','Schedule'],['key','key','Code'],['fav','user','Favorites']];
+let body;
+if(callView==='pick')body='<h3>Select contact</h3>'+(contacts().map(person).join('')||'<p class="cl">Pehle contact add karein</p>');
+else if(callView==='fav')body='<h3>Favorites</h3>'+(contacts().filter(([i])=>favs.includes(i)).map(person).join('')||'<p class="cl">Call button dabayein, phir ♡ se favorite banayein</p>');
+else if(callView==='key')body='<div class="form"><input id="cd" placeholder="ZP-XXXXXX" autocapitalize="characters"><button class="neon" id="cg">Add / Call</button></div>';
+else body='<h3>Recent</h3>'+(h.map((c,n)=>'<div class="cl'+(c.dir==='Missed'?' miss':'')+'">'+av(users[c.id]||{name:c.name})+'<span class="gr"><b>'+esc(c.name)+'</b><small><i>'+(c.dir==='Outgoing'?'↗':'↙')+'</i> '+fmt(c.at)+'</small></span>'+(c.id?callBtn(c.id,c.v):'')+'<button data-del="'+n+'" aria-label="Delete">'+ic('trash')+'</button></div>').join('')||'<p class="cl">Abhi koi call nahi</p>')+'<h3>Start a call</h3>'+contacts().map(person).join('');
+box.innerHTML='<div class="quick">'+q.map(([k,i,t])=>'<button data-q="'+k+'">'+ic(i)+t+'</button>').join('')+'</div>'+body;
+wire(box);
+box.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const k=b.dataset.q;if(k==='sch')return page('events');callView=callView===k?'':k;list()});
+box.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>{const i=b.dataset.fav;my.favCalls=favs.includes(i)?favs.filter(x=>x!==i):[...favs,i];mine().update({favCalls:my.favCalls}).catch(fail);list()});
+box.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(confirm('Delete this call?')){localStorage['calls'+me]=JSON.stringify(h.filter((_,n)=>n!=b.dataset.del));list()}});
+const g=$('#cg');if(g)g.onclick=async()=>{try{const d=(await db.collection('codes').doc($('#cd').value.trim().toUpperCase()).get()).data();if(!d||d.uid===me)return alert('Code nahi mila');await mine().update({contacts:FV.arrayUnion(d.uid)});watch(d.uid);callView='pick';list()}catch(e){fail(e)}};
+};
+const HEAD={account:'Account',chats:'Chats and look',notifications:'Alerts',help:'Support'};
+const baseSettings=settings;
+settings=function(){baseSettings();Object.entries(HEAD).forEach(([k,t])=>{const e=$('main [data-s="'+k+'"]');if(e)e.insertAdjacentHTML('beforebegin','<h3>'+t+'</h3>')})};
+const lastPage=page;
+page=function(k){lastPage(k);const m=$('main');if(!m)return;
+const link=(to,i,t,s)=>'<button class="set" data-go="'+to+'">'+ic(i)+'<span class="gr"><b>'+t+'</b><small>'+s+'</small></span></button>';
+const sw=(key,t)=>'<label class="set"><span class="gr"><b>'+t+'</b></span><input type="checkbox" data-pp="'+key+'" '+(my[key]?'checked':'')+'></label>';
+let add='';
+if(k==='privacy'){add='<h3>Sab se chhupayein</h3>'+sw('dpNone','Profile photo (DP)')+sw('aboutNone','About line')+sw('codeNone','Mera code')+'<h3>Kisi khaas shakhs se</h3>'+(contacts().map(([i,u])=>link('who:'+i,'user',esc(u.name),'DP, code, about, last seen, calls')).join('')||'<small>Pehle contact add karein</small>')}
+else if(k==='account')add=link('profile','user','Edit profile','Name, photo, about')+link('privacy','lock','Privacy','Choose who sees what');
+else if(k==='chats')add=link('appearance','art','Wallpaper and text size','Change the chat look')+link('lists','list','Lists','Group your contacts')+link('broadcasts','cast','Broadcast','Message many people');
+else if(k==='notifications')add=link('tones','bell','Ringtones','Call and message tones');
+else if(k==='storage')add=link('clear','trash','Clear call history','Only on this phone')+link('chats','data','Export chats','Save as a text file');
+else if(k==='help')add=link('privacy','lock','Privacy help','Hide your details')+link('invite','user','Invite a friend','Share the app link');
+if(add)m.insertAdjacentHTML('beforeend','<div>'+add+'</div>');
+m.querySelectorAll('[data-pp]').forEach(c=>c.onchange=()=>{my[c.dataset.pp]=c.checked;mine().update({[c.dataset.pp]:c.checked}).catch(fail)});
+m.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const g=b.dataset.go;if(g==='clear'){if(confirm('Delete all call history?'))localStorage.removeItem('calls'+me);return}if(g.startsWith('who:'))return who(g.slice(4));page(g)});
+};
+function who(i){topBar(esc(users[i]?.name||'User'),()=>page('privacy'));const m=$('main');
+const R=[['hideDp','Meri DP chhupayein'],['hideCode','Mera code chhupayein'],['hideAbout','Mera about chhupayein'],['hideSeen','Online / last seen chhupayein'],['noCall','Is ki calls band karein']];
+m.innerHTML=R.map(([key,t])=>'<label class="set"><span class="gr"><b>'+t+'</b></span><input type="checkbox" data-pp="'+key+'" '+((my[key]||[]).includes(i)?'checked':'')+'></label>').join('');
+m.querySelectorAll('[data-pp]').forEach(c=>c.onchange=()=>{const k=c.dataset.pp,old=my[k]||[];my[k]=c.checked?[...old,i]:old.filter(x=>x!==i);mine().update({[k]:my[k]}).catch(fail)})}
+</script>
+<script>
+const CATS={'😀':[[0x1F600,0x1F64F],[0x1F910,0x1F92F],[0x1F970,0x1F97A]],'👍':[[0x1F440,0x1F4AA],[0x1F90C,0x1F91F],[0x1F930,0x1F93E],[0x1F9B0,0x1F9DF]],'🐶':[[0x1F400,0x1F43F],[0x1F980,0x1F9AF],[0x1F330,0x1F344]],'🍔':[[0x1F345,0x1F37F],[0x1F950,0x1F96F],[0x1F9C0,0x1F9CB]],'⚽':[[0x1F380,0x1F3CF],[0x26BD,0x26BE],[0x1F938,0x1F94F]],'🚗':[[0x1F680,0x1F6FC],[0x1F300,0x1F320],[0x1F3D0,0x1F3F0]],'💡':[[0x1F4AB,0x1F4FF],[0x1F500,0x1F53D],[0x1F9E0,0x1F9FF]],'❤️':[[0x1F493,0x1F49F],[0x2648,0x2653],[0x1F7E0,0x1F7EB],[0x2705,0x2757]]};
+const emos=c=>{const a=c==='❤️'?['❤️']:[];for(const [x,y] of CATS[c])for(let i=x;i<=y;i++){const s=String.fromCodePoint(i);if(/\p{Emoji_Presentation}/u.test(s))a.push(s)}return a};
+function emoji(v){const p=v.querySelector('.emo'),tx=v.querySelector('#tx');v.append(p);
+p.innerHTML='<div class="etabs">'+Object.keys(CATS).map(c=>'<button type="button" data-c="'+c+'">'+c+'</button>').join('')+'</div><div class="egrid"></div>';
+const g=p.querySelector('.egrid'),show=c=>{g.innerHTML=emos(c).map(e=>'<button type="button">'+e+'</button>').join('');g.scrollTop=0};show('😀');
+p.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.c)show(b.dataset.c);else{tx.value+=b.textContent;tx.oninput()}};
+v.querySelector('#em').onclick=()=>{p.hidden=!p.hidden;if(!p.hidden)tx.blur()};tx.onfocus=()=>p.hidden=true}
+const full=html=>{const d=document.createElement('div');d.className='full';d.innerHTML=html;app.append(d);return d};
+function editPhoto(input,send){input.onchange=()=>{const f=input.files[0];input.value='';if(!f)return;const img=new Image();img.onload=()=>{
+const d=full('<div class="bar"><button data-a="x">✕</button><button data-a="rot">⟳ Rotate</button><button data-a="pen">✏️ Draw</button><button data-a="txt">Aa Text</button><button data-a="undo">↶</button></div><canvas></canvas><div class="bar"><input type="text" placeholder="Add a caption..." maxlength="500"><button data-a="once">① Once</button><button data-a="send" class="on">➤</button></div>');
+const c=d.querySelector('canvas'),x=c.getContext('2d'),r=Math.min(1,900/Math.max(img.width,img.height));c.width=img.width*r;c.height=img.height*r;x.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);
+let pen=false,down=false,once=false;const hist=[],keep=()=>{hist.push([c.width,c.height,x.getImageData(0,0,c.width,c.height)]);if(hist.length>8)hist.shift()};
+const pt=e=>{const b=c.getBoundingClientRect();return[(e.clientX-b.left)*c.width/b.width,(e.clientY-b.top)*c.height/b.height]};
+c.onpointerdown=e=>{if(!pen)return;keep();down=true;x.strokeStyle='#ff2d55';x.lineWidth=c.width/90;x.lineCap='round';x.beginPath();x.moveTo(...pt(e))};
+c.onpointermove=e=>{if(down){x.lineTo(...pt(e));x.stroke()}};c.onpointerup=c.onpointercancel=()=>down=false;
+d.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+if(a==='x')d.remove();if(a==='pen'){pen=!pen;b.classList.toggle('on',pen)}if(a==='once'){once=!once;b.classList.toggle('on',once)}
+if(a==='undo'&&hist.length){const [w,h,data]=hist.pop();c.width=w;c.height=h;x.putImageData(data,0,0)}
+if(a==='rot'){keep();const t=document.createElement('canvas');t.width=c.height;t.height=c.width;const y=t.getContext('2d');y.translate(t.width,0);y.rotate(Math.PI/2);y.drawImage(c,0,0);c.width=t.width;c.height=t.height;x.drawImage(t,0,0)}
+if(a==='txt'){const s=prompt('Photo par kya likhna hai?');if(s){keep();x.font='bold '+c.width/12+'px sans-serif';x.textAlign='center';x.lineWidth=c.width/150;x.strokeStyle='#000';x.fillStyle='#fff';x.strokeText(s,c.width/2,c.height/2);x.fillText(s,c.width/2,c.height/2)}}
+if(a==='send'){const k=Math.min(1,700/Math.max(c.width,c.height)),o=document.createElement('canvas');o.width=c.width*k;o.height=c.height*k;o.getContext('2d').drawImage(c,0,0,o.width,o.height);
+const data=o.toDataURL('image/jpeg',.7),cap=d.querySelector('input').value.trim();send(once?{img:data,once:true}:{img:data,text:cap});d.remove()}}};
+img.src=URL.createObjectURL(f)}}
+const seenOnce=id=>localStorage['z_once_'+id];
+function viewOnce(m){if(!window.ZappioNative||!ZappioNative.secure)return alert('View once photo sirf nayi Zappio app mein khulti hai');
+ZappioNative.secure(true);localStorage['z_once_'+m.id]=1;const d=full('<img src="'+pic(m.img)+'" alt=""><div class="bar"><button>Close (dobara nahi khulegi)</button></div>');
+const end=()=>{if(!d.isConnected)return;d.remove();setTimeout(()=>ZappioNative.secure(false),300);db.collection('messages').doc(m.id).update({img:''}).catch(()=>{});thread();document.removeEventListener('visibilitychange',end)};
+d.querySelector('button').onclick=end;document.addEventListener('visibilitychange',end)}
+document.addEventListener('click',e=>{const i=e.target.closest('.msgs img[alt=Photo]');if(!i)return;e.stopPropagation();const d=full('<img src="'+i.src+'" alt=""><div class="bar"><button>Close</button></div>');d.querySelector('button').onclick=()=>d.remove()},true);
+const baseThread=thread;
+thread=function(){baseThread();const box=$('.msgs');if(!box||!open)return;const cut=+pref('cleared_'+open,'0');
+box.querySelectorAll('[data-m]').forEach(el=>{const m=msgs.find(x=>x.id===el.dataset.m);if(!m)return;if(m.time<=cut)return el.remove();const t=el.querySelector('.time');
+if(m.once){el.querySelector('img[alt=Photo]')?.remove();const b=document.createElement('button');b.type='button';const gone=!m.img||seenOnce(m.id);
+b.textContent=m.from===me?'① View once photo':gone?'① Opened':'① Photo - tap to view';t.before(b);b.onclick=e=>{e.stopPropagation();if(m.from!==me&&!gone)viewOnce(m)}}
+else if(m.img&&m.text){const s=document.createElement('div');s.textContent=m.text;t.before(s)}});
+box.querySelectorAll('.day').forEach(s=>{if(!s.nextElementSibling||s.nextElementSibling.classList.contains('day'))s.remove()})};
+const WP=['','#efeae2','#dbeafe','#fce7f3','#dcfce7','#0b1b2b','#1a1025'];
+const baseChat=chat;
+chat=function(id){baseChat(id);const q=s=>app.querySelector('.chat '+s),v=q('.msgs')?.parentElement;if(!v)return;emoji(v);
+const wall=()=>{const w=pref('wp_'+id,'');q('.msgs').style.backgroundColor=w};wall();
+const menu=q('#menu');if(!menu)return;
+const items={view:'View contact',search:'Search',wall:'Wallpaper badlein',media:'Media',exp:'Export chat',clear:'Clear chat',rep:'Report'};
+Object.entries(items).forEach(([k,t])=>menu.insertAdjacentHTML('beforeend','<button data-x="'+k+'">'+t+'</button>'));
+menu.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{menu.hidden=true;const k=b.dataset.x,list_=msgs.filter(m=>inChat(m,id)&&m.time>+pref('cleared_'+id,'0'));
+if(k==='view')details(id);
+if(k==='search'){const s=prompt('Chat mein kya dhoondna hai?');if(s===null)return;thread();if(s)app.querySelectorAll('.chat [data-m]').forEach(el=>{if(!el.textContent.toLowerCase().includes(s.toLowerCase()))el.hidden=true})}
+if(k==='wall'){localStorage['z_wp_'+id]=WP[(WP.indexOf(pref('wp_'+id,''))+1)%WP.length];wall()}
+if(k==='media'){const p=list_.filter(m=>pic(m.img)&&!m.once);const d=full('<div style="overflow:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;max-height:80vh">'+p.map(m=>'<img alt="" src="'+pic(m.img)+'">').join('')+'</div><p>'+p.length+' photos</p><button>Close</button>');d.querySelector('button').onclick=()=>d.remove()}
+if(k==='exp'){const txt=list_.map(m=>fmt(m.time)+' | '+(m.from===me?my.name:info(id).name)+': '+(m.text||(m.aud?'[voice]':'[photo]'))).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download='chat.txt';if(window.ZappioNative)navigator.clipboard.writeText(txt).then(()=>alert('Chat copy ho gayi, kahin bhi paste karein'));else a.click()}
+if(k==='clear'&&confirm('Sirf aap ke phone se chat saaf hogi. Clear karein?')){localStorage['z_cleared_'+id]=Date.now();thread()}
+if(k==='rep'){const r=prompt('Report ki wajah likhein');if(r)db.collection('reports').add({from:me,about:id,reason:r.slice(0,500),at:FV.serverTimestamp()}).then(()=>alert('Report bhej di')).catch(fail)}});
+thread()};
 </script>
 </body></html>
