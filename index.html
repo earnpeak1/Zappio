@@ -146,8 +146,8 @@ try{const r=new Set(JSON.parse(localStorage['read'+me]||'[]'));msgs.forEach(m=>{
 
 const ITEMS=[['account','key','Account','Security, email, password'],['privacy','lock','Privacy','Last seen, read receipts, blocked users'],['location','pin','Live location','Coming soon'],['lists','list','Lists','Coming soon'],['chats','chat','Chats','Chat history, backup'],['appearance','art','Appearance','App theme'],['broadcasts','cast','Broadcasts','Send one message to many people'],['events','cal','Events','Coming soon'],['notifications','bell','Notifications','Message alerts'],['storage','data','Storage and data','Messages and photos'],['help','help','Help','How Zappio works'],['invite','user','Invite a friend','Share the app link']];
 const row=(k,i,title,sub)=>`<button class="set" data-s="${k}">${ic(i)}<span class="gr"><b>${title}</b><small>${sub}</small></span></button>`;
-function top(title,back){$('header').innerHTML=`<button id="bk" aria-label="Back">${ic('back')}</button><b class="gr">${title}</b>`;$('#bk').onclick=back}
-function settings(){$('nav').hidden=true;top('Settings',()=>{tab='chats';shell()});
+function topBar(title,back){$('header').innerHTML=`<button id="bk" aria-label="Back">${ic('back')}</button><b class="gr">${title}</b>`;$('#bk').onclick=back}
+function settings(){$('nav').hidden=true;topBar('Settings',()=>{tab='chats';shell()});
 $('header').insertAdjacentHTML('beforeend',`<button id="sf" aria-label="Search settings">${ic('find')}</button>`);
 $('main').innerHTML=`<input id="sq" placeholder="Search settings" hidden><button class="set" data-s="profile">${av(my)}<span class="gr"><b>${esc(my.name)}</b><small>${esc(my.about||'Add an about line')}</small><small>My code: ${esc(my.code||'')}</small></span></button>`+ITEMS.map(x=>row(...x)).join('');
 $('#sf').onclick=()=>{$('#sq').hidden=false;$('#sq').focus()};
@@ -155,7 +155,7 @@ $('#sq').oninput=e=>app.querySelectorAll('[data-s]').forEach(b=>b.style.display=
 app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>page(b.dataset.s))}
 function page(k){const u=auth.currentUser,item=ITEMS.find(x=>x[0]===k),title=item?item[2]:'Profile';
 if(k==='invite'){const url=location.href;return navigator.share?navigator.share({title:'Zappio',url}).catch(()=>{}):prompt('Copy this link',url)}
-top(title,shell);const main=$('main'),btn=(id,i,t,sub='')=>`<button class="set" id="${id}">${ic(i)}<span class="gr"><b>${t}</b><small>${sub}</small></span></button>`,t=(key,l)=>`<label class="set"><span class="gr"><b>${l}</b></span><input type="checkbox" data-k="${key}" ${my[key]?'checked':''}></label>`;
+topBar(title,shell);const main=$('main'),btn=(id,i,t,sub='')=>`<button class="set" id="${id}">${ic(i)}<span class="gr"><b>${t}</b><small>${sub}</small></span></button>`,t=(key,l)=>`<label class="set"><span class="gr"><b>${l}</b></span><input type="checkbox" data-k="${key}" ${my[key]?'checked':''}></label>`;
 const on=(id,f)=>{const e=$('#'+id);if(e)e.onclick=f};
 const people=()=>Object.entries(users).filter(([i])=>i!==me);
 if(k==='profile')main.innerHTML=`<div class="form"><div class="row">${av(my)}${file('dpi','<b>Change photo</b>')}</div><p>Your code: <b>${esc(my.code)}</b></p><button type="button" class="row" id="cp">Copy code</button><input id="dn" value="${esc(my.name)}" maxlength="30" aria-label="Display name"><input id="ab" value="${esc(my.about)}" placeholder="About" maxlength="80"><button class="neon" id="sv">Save profile</button></div>`;
