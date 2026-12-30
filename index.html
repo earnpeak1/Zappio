@@ -59,15 +59,11 @@ video{width:100%;flex:1;min-height:0;background:#000}
 .cbar{position:relative;z-index:2;display:flex;justify-content:space-evenly;width:100%;padding:16px 6px 36px}.cb{display:grid;justify-items:center;gap:6px;color:#fff!important;font-size:13px}.cb span{display:grid;place-items:center;width:62px;height:62px;border-radius:50%;background:#1a2220dd}.cb.off span{background:#fff;color:#000}.cb.end span{background:#e5232f}.cb.ok span{background:#14b84a}.cb.end svg{transform:rotate(135deg)}
 .callx video{position:absolute;width:1px;height:1px;opacity:0;flex:none}.callx.vid #rv{inset:0;width:100%;height:100%;opacity:1;object-fit:cover;background:none}.callx.vid #lv{right:12px;top:80px;width:110px;height:160px;opacity:1;object-fit:cover;border-radius:14px;z-index:2}
 .callx.vid.live .who .av,.callx.vid.live .who h2{display:none}.callx.vid.live .who{text-shadow:0 1px 4px #000}
-.callx.mini{inset:0 0 auto;height:44px;background:#14843a;justify-content:center}.callx.mini>header,.callx.mini>.cbar,.callx.mini .av{display:none}.callx.mini .who{margin:0;display:flex;gap:10px;align-items:center;flex:none}.callx.mini h2,.callx.mini p{font-size:15px;margin:0;color:#fff}.callx.mini.vid video{opacity:0;width:1px;height:1px}.callx.mini.vid.live .who h2{display:block}
-.chat .bar{position:relative}.chat .bar .neon{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .15s}.chat .bar .neon.hold{transform:scale(1.4)}
-#rb{flex:1;min-width:0;height:50px;display:flex;align-items:center;gap:10px;background:var(--in);border-radius:26px;padding:0 14px}#rb .dot{color:#e53945;animation:bl 1s infinite}#rb .hint{flex:1;text-align:center;color:var(--sub);font-size:14px}#rb button{color:#e53945;padding:6px}@keyframes bl{50%{opacity:.3}}
-#lk{position:absolute;right:8px;bottom:80px;width:46px;padding:12px 0;border-radius:23px;background:var(--in);color:var(--sub);text-align:center;box-shadow:0 2px 8px #0004}
-.vn{display:flex;align-items:center;gap:8px;width:236px;max-width:100%;padding:4px 0}.vn button{padding:2px;flex:none;color:var(--sub)}.vn .pl svg{width:30px;height:30px;fill:currentColor}
-.vn .av{width:36px;height:36px}.wv{flex:1;min-width:0;overflow:hidden;display:flex;align-items:center;gap:1px;height:30px}.wv i{flex:1;min-width:2px;border-radius:2px;background:var(--sub);opacity:.45}.wv i.p{background:#34b7f1;opacity:1}
-.vn .vt{display:block;font-size:11px;color:var(--sub);min-width:30px}.vn .sp{font-size:11px;font-weight:700;border-radius:10px;background:#0000001a;padding:3px 6px}
-#pr.act,.ln small.act{color:#1fa855}#pr.act svg,.ln small.act svg{width:14px;height:14px}
-.crow{display:flex;gap:12px;align-items:center;padding:8px}.crow button{color:var(--mu);padding:8px}.clr{align-self:flex-end;color:#e53945!important;padding:6px 10px}
+.callx{position:fixed;max-width:440px;margin:0 auto}
+.callx.mini{inset:auto;right:10px;bottom:90px;width:120px;height:170px;margin:0;border-radius:16px;overflow:hidden;justify-content:center;border:2px solid #14e84a;box-shadow:0 6px 20px #0008;touch-action:none;cursor:pointer}
+.callx.mini>header{display:none}.callx.mini .who{margin:0 0 36px;flex:none}.callx.mini .who .av{width:52px;height:52px;font-size:24px;border-width:2px}.callx.mini h2{font-size:13px;margin-top:6px}.callx.mini .cst{font-size:12px;margin-top:2px}
+.callx.mini>.cbar{position:absolute;bottom:4px;padding:0;justify-content:center}.callx.mini .cb{font-size:0;gap:0}.callx.mini .cb:not(.end){display:none}.callx.mini .cb span{width:34px;height:34px}
+.callx.mini.vid #lv{display:none}.callx.mini.vid.live h2,.callx.mini.vid.live .av{display:none}
 </style></head><body><div id="app"></div>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -305,15 +301,26 @@ const iceServers=()=>[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.rel
 let callTimer,ringTimeout;
 const callFail=e=>e.name==='NotAllowedError'?alert('Camera/Microphone ki permission band hai. Browser settings mein is site ko Allow karein, phir dobara call karein.'):fail(e);
 function callState(t){const e=callUI?.querySelector('.cst');if(e)e.textContent=t}
-function hang(ref){if(callUnsub)callUnsub();callUnsub=null;clearInterval(callTimer);clearTimeout(ringTimeout);pc?.close();stream?.getTracks().forEach(t=>t.stop());callUI?.remove();pc=stream=callUI=null;ref?.delete().catch(()=>{})}
+function hang(ref){if(callUnsub)callUnsub();callUnsub=null;clearInterval(callTimer);clearTimeout(ringTimeout);pc?.close();stream?.getTracks().forEach(t=>t.stop());if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(callUI){callUI.remove();if(history.state?.call)history.back()}pc=stream=callUI=null;ref?.delete().catch(()=>{})}
 const cbtn=(id,icon,label,cls='')=>`<button class="cb ${cls}" id="${id}"><span>${ic(icon)}</span>${label}</button>`;
 function callScreen(id,v,state,ref,buttons){const u=users[id]||{name:'Zappio user'};
-callUI=sheet(`<video id="rv" autoplay playsinline></video><video id="lv" autoplay playsinline muted></video>
+callUI=sheet(`<video id="rv" autoplay playsinline autopictureinpicture></video><video id="lv" autoplay playsinline muted></video>
 <header><button id="min" aria-label="Minimize">&#8964;</button><div class="gr"><b>Zappio</b><small>${ic(v?'video':'call')} ${v?'Video':'Audio'} Call</small></div><span style="width:44px"></span></header>
 <div class="who">${av(u)}<h2>${esc(u.name)}</h2><p class="cst">${state}</p></div><div class="cbar">${buttons}</div>`);
-callUI.classList.add('callx');if(v)callUI.classList.add('vid');
-const ui=callUI;ui.querySelector('#min').onclick=e=>{e.stopPropagation();ui.classList.add('mini')};ui.onclick=()=>{ui.classList.remove('mini');ui.querySelector('#rv').play().catch(()=>{})};
-const end=ui.querySelector('#end');if(end)end.onclick=()=>hang(ref)}
+document.body.append(callUI);history.pushState({call:1},'');callUI.classList.add('callx');if(v)callUI.classList.add('vid');
+const ui=callUI;ui.querySelector('#min').onclick=e=>{e.stopPropagation();minimize(ui)};floating(ui);
+const end=ui.querySelector('#end');if(end)end.onclick=e=>{e.stopPropagation();hang(ref)};
+try{navigator.mediaSession.setActionHandler('enterpictureinpicture',()=>ui.querySelector('#rv').requestPictureInPicture())}catch(e){}}
+function minimize(ui){ui.classList.add('mini')}
+function floating(ui){let p=null,moved=false;
+ui.onpointerdown=e=>{moved=false;if(!ui.classList.contains('mini')||e.target.closest('button'))return;const r=ui.getBoundingClientRect();p={x:e.clientX,y:e.clientY,l:r.left,t:r.top};ui.setPointerCapture(e.pointerId)};
+ui.onpointermove=e=>{if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;if(Math.abs(dx)+Math.abs(dy)<8&&!moved)return;moved=true;
+Object.assign(ui.style,{left:Math.max(4,Math.min(innerWidth-ui.offsetWidth-4,p.l+dx))+'px',top:Math.max(4,Math.min(innerHeight-ui.offsetHeight-4,p.t+dy))+'px',right:'auto',bottom:'auto'})};
+ui.onpointerup=ui.onpointercancel=()=>p=null;
+ui.onclick=e=>{if(e.target.closest('button'))return;if(moved){moved=false;return}if(ui.classList.contains('mini')){ui.classList.remove('mini');ui.removeAttribute('style')}ui.querySelector('#rv').play().catch(()=>{})}}
+addEventListener('popstate',()=>{if(!callUI)return;history.pushState({call:1},'');minimize(callUI)});
+addEventListener('beforeunload',e=>{if(callUI){e.preventDefault();e.returnValue=''}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)callUI?.querySelector('#rv').play().catch(()=>{})});
 const controls=v=>cbtn('mute','mic','Mute')+(v?cbtn('camo','video','Camera'):'')+cbtn('end','call','End Call','end')+(v?cbtn('flip','cam','Flip'):'');
 async function setup(v,ref){const ui=callUI;let face='user';
 const s=await navigator.mediaDevices.getUserMedia({audio:true,video:v&&{facingMode:face}});
