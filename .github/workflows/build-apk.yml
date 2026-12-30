@@ -18,6 +18,8 @@ jobs:
         run: |
           mkdir -p android/app/src/main/res/drawable-nodpi
           cp icon-512.png android/app/src/main/res/drawable-nodpi/ic_app.png
+          cp google-services.json android/app/google-services.json
+          mkdir -p android/app/src/main/res/drawable
           cd android
 
           cat > settings.gradle <<'EOF'
@@ -29,11 +31,18 @@ jobs:
           echo 'android.useAndroidX=true' > gradle.properties
 
           cat > build.gradle <<'EOF'
-          plugins { id 'com.android.application' version '8.7.3' apply false }
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+              id 'com.google.gms.google-services' version '4.4.2' apply false
+          }
           EOF
 
           cat > app/build.gradle <<'EOF'
-          plugins { id 'com.android.application' }
+          plugins {
+              id 'com.android.application'
+              id 'com.google.gms.google-services'
+          }
+          dependencies { implementation 'com.google.firebase:firebase-messaging:24.1.0' }
           android {
               namespace 'com.zappio.app'
               compileSdk 35
@@ -41,8 +50,8 @@ jobs:
                   applicationId 'com.zappio.app'
                   minSdk 24
                   targetSdk 34
-                  versionCode 1
-                  versionName '1.0'
+                  versionCode 3
+                  versionName '1.2'
               }
           }
           EOF
@@ -53,17 +62,30 @@ jobs:
             <uses-permission android:name="android.permission.CAMERA"/>
             <uses-permission android:name="android.permission.RECORD_AUDIO"/>
             <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+            <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+            <uses-permission android:name="android.permission.VIBRATE"/>
             <uses-feature android:name="android.hardware.camera" android:required="false"/>
             <application android:label="Zappio" android:icon="@drawable/ic_app">
               <activity android:name=".MainActivity" android:exported="true"
                 android:theme="@android:style/Theme.Material.Light.NoActionBar"
                 android:windowSoftInputMode="adjustResize"
-                android:configChanges="orientation|screenSize|keyboardHidden">
+                android:launchMode="singleTask"
+                android:supportsPictureInPicture="true"
+                android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
                 </intent-filter>
               </activity>
+              <service android:name=".CallService" android:exported="false"
+                android:foregroundServiceType="microphone|camera"/>
+              <service android:name=".PushService" android:exported="false">
+                <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>
+              </service>
             </application>
           </manifest>
           EOF
@@ -74,15 +96,39 @@ jobs:
 
           import android.Manifest;
           import android.app.Activity;
+          import android.app.NotificationManager;
+          import android.app.PictureInPictureParams;
           import android.content.Intent;
+          import android.content.pm.PackageManager;
+          import android.content.res.Configuration;
           import android.net.Uri;
+          import android.os.Build;
           import android.os.Bundle;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.util.Rational;
           import android.webkit.*;
+          import com.google.firebase.messaging.FirebaseMessaging;
 
           public class MainActivity extends Activity {
               private static final String HOME = "https://earnpeak1.github.io/Zappio/";
               private WebView web;
+              static boolean visible;
               private ValueCallback<Uri[]> files;
+              private boolean inCall, videoCall;
+              private final Handler handler = new Handler(Looper.getMainLooper());
+
+              // 0 = no call, 1 = audio, 2 = video
+              private static final String STATE = "(function(){var c=document.querySelector('.callx');"
+                      + "return c?(c.classList.contains('vid')?2:1):0})()";
+
+              private final Runnable watch = new Runnable() {
+                  @Override
+                  public void run() {
+                      web.evaluateJavascript(STATE, v -> update("1".equals(v) || "2".equals(v), "2".equals(v)));
+                      handler.postDelayed(this, 1000);
+                  }
+              };
 
               @Override
               protected void onCreate(Bundle state) {
@@ -125,8 +171,99 @@ jobs:
                       }
                   });
 
-                  requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, 2);
+                  requestPermissions(Build.VERSION.SDK_INT >= 33
+                          ? new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}
+                          : new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, 2);
+                  web.addJavascriptInterface(new Object() {
+                      @JavascriptInterface
+                      public String getToken() {
+                          return getSharedPreferences("push", MODE_PRIVATE).getString("token", "");
+                      }
+                  }, "ZappioNative");
+                  FirebaseMessaging.getInstance().getToken().addOnSuccessListener(t ->
+                          getSharedPreferences("push", MODE_PRIVATE).edit().putString("token", t).apply());
                   web.loadUrl(HOME);
+                  handler.post(watch);
+              }
+
+              private void update(boolean call, boolean video) {
+                  if (isDestroyed() || (call == inCall && video == videoCall)) return;
+                  inCall = call;
+                  videoCall = video;
+                  Intent i = new Intent(this, CallService.class).putExtra("video", video);
+                  try {
+                      if (!call) stopService(i);
+                      else if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+                      else startService(i);
+                  } catch (Exception e) { }
+                  if (canPip()) {
+                      try { setPictureInPictureParams(pipParams()); } catch (Exception e) { }
+                  }
+              }
+
+              private boolean canPip() {
+                  return Build.VERSION.SDK_INT >= 26
+                          && getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+              }
+
+              private PictureInPictureParams pipParams() {
+                  PictureInPictureParams.Builder b = new PictureInPictureParams.Builder()
+                          .setAspectRatio(new Rational(9, 16));
+                  if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(videoCall);
+                  return b.build();
+              }
+
+              private boolean enterPip() {
+                  if (!videoCall || !canPip()) return false;
+                  try { return enterPictureInPictureMode(pipParams()); } catch (Exception e) { return false; }
+              }
+
+              @Override
+              protected void onUserLeaveHint() {
+                  super.onUserLeaveHint();
+                  if (Build.VERSION.SDK_INT < 31) enterPip();
+              }
+
+              @Override
+              public void onPictureInPictureModeChanged(boolean pip, Configuration config) {
+                  super.onPictureInPictureModeChanged(pip, config);
+                  // Small window: full call screen without buttons
+                  String js = pip
+                          ? "(function(){var c=document.querySelector('.callx');if(!c)return;"
+                            + "c.classList.remove('mini');c.removeAttribute('style');"
+                            + "var s=document.createElement('style');s.id='zpip';"
+                            + "s.textContent='.callx header,.callx .cbar,.callx.vid #lv,.callx.vid.live .who{display:none!important}';"
+                            + "document.head.appendChild(s)})()"
+                          : "(function(){var s=document.getElementById('zpip');if(s)s.remove()})()";
+                  web.evaluateJavascript(js, null);
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  visible = true;
+                  NotificationManager nm = getSystemService(NotificationManager.class);
+                  nm.cancel(2);
+                  nm.cancel(3);
+                  // Retry the service if the call started while the app was in background
+                  if (inCall) {
+                      inCall = false;
+                      update(true, videoCall);
+                  }
+              }
+
+              @Override
+              protected void onPause() {
+                  visible = false;
+                  super.onPause();
+              }
+
+              @Override
+              protected void onDestroy() {
+                  handler.removeCallbacks(watch);
+                  stopService(new Intent(this, CallService.class));
+                  web.destroy();
+                  super.onDestroy();
               }
 
               @Override
@@ -139,24 +276,148 @@ jobs:
 
               @Override
               public void onBackPressed() {
-                  String js = "(function(){var b=document.querySelectorAll('[aria-label=Back]');"
-                          + "if(b.length){b[b.length-1].click();return true}return false})()";
-                  web.evaluateJavascript(js, done -> {
-                      if (!"true".equals(done)) finish();
+                  String js = "(function(){var c=document.querySelector('.callx');"
+                          + "if(c&&!c.classList.contains('mini')){if(c.classList.contains('vid'))return 'video';"
+                          + "c.classList.add('mini');return 'done'}"
+                          + "var b=document.querySelectorAll('[aria-label=Back]');"
+                          + "if(b.length){b[b.length-1].click();return 'done'}return 'root'})()";
+                  web.evaluateJavascript(js, r -> {
+                      if ("\"done\"".equals(r)) return;
+                      if ("\"video\"".equals(r)) {
+                          if (!enterPip()) moveTaskToBack(true);
+                      } else if (inCall) {
+                          if (!enterPip()) moveTaskToBack(true);
+                      } else finish();
                   });
               }
           }
           EOF
 
+          cat > app/src/main/java/com/zappio/app/CallService.java <<'EOF'
+          package com.zappio.app;
+
+          import android.Manifest;
+          import android.app.*;
+          import android.content.Intent;
+          import android.content.pm.PackageManager;
+          import android.content.pm.ServiceInfo;
+          import android.os.Build;
+          import android.os.IBinder;
+
+          public class CallService extends Service {
+              @Override
+              public int onStartCommand(Intent intent, int flags, int startId) {
+                  boolean video = intent != null && intent.getBooleanExtra("video", false);
+                  Notification.Builder b;
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      getSystemService(NotificationManager.class).createNotificationChannel(
+                              new NotificationChannel("call", "Calls", NotificationManager.IMPORTANCE_LOW));
+                      b = new Notification.Builder(this, "call");
+                  } else {
+                      b = new Notification.Builder(this);
+                  }
+                  PendingIntent open = PendingIntent.getActivity(this, 0,
+                          new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+                  Notification n = b.setSmallIcon(android.R.drawable.stat_sys_phone_call)
+                          .setContentTitle("Zappio call chal rahi hai")
+                          .setContentText("Wapas jane ke liye tap karein")
+                          .setContentIntent(open)
+                          .setOngoing(true)
+                          .build();
+                  int type = 0;
+                  if (Build.VERSION.SDK_INT >= 30) {
+                      if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                          type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+                      if (video && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                          type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
+                  }
+                  try {
+                      if (type != 0) startForeground(1, n, type);
+                      else startForeground(1, n);
+                  } catch (Exception e) {
+                      stopSelf();
+                  }
+                  return START_NOT_STICKY;
+              }
+
+              @Override
+              public IBinder onBind(Intent intent) {
+                  return null;
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/zappio/app/PushService.java <<'EOF'
+          package com.zappio.app;
+
+          import android.app.*;
+          import android.content.Intent;
+          import android.graphics.BitmapFactory;
+          import android.media.AudioAttributes;
+          import android.media.RingtoneManager;
+          import android.os.Build;
+          import com.google.firebase.messaging.FirebaseMessagingService;
+          import com.google.firebase.messaging.RemoteMessage;
+
+          public class PushService extends FirebaseMessagingService {
+              @Override
+              public void onNewToken(String token) {
+                  getSharedPreferences("push", MODE_PRIVATE).edit().putString("token", token).apply();
+              }
+
+              @Override
+              public void onMessageReceived(RemoteMessage msg) {
+                  if (MainActivity.visible) return;
+                  String type = msg.getData().get("type");
+                  boolean call = "audio".equals(type) || "video".equals(type);
+                  String text = !call ? "Naya message"
+                          : "video".equals(type) ? "Incoming video call" : "Incoming voice call";
+                  String channel = call ? "ring" : "msg";
+                  NotificationManager nm = getSystemService(NotificationManager.class);
+                  Notification.Builder b;
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      NotificationChannel c = new NotificationChannel(channel, call ? "Incoming calls" : "Messages",
+                              NotificationManager.IMPORTANCE_HIGH);
+                      if (call) {
+                          c.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+                                  new AudioAttributes.Builder()
+                                          .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
+                          c.enableVibration(true);
+                      }
+                      nm.createNotificationChannel(c);
+                      b = new Notification.Builder(this, channel);
+                  } else {
+                      b = new Notification.Builder(this)
+                              .setPriority(Notification.PRIORITY_MAX)
+                              .setDefaults(Notification.DEFAULT_ALL);
+                  }
+                  PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
+                          PendingIntent.FLAG_IMMUTABLE);
+                  b.setSmallIcon(R.drawable.ic_notify)
+                          .setLargeIcon(BitmapFactory.decodeResource(getResources(), R.drawable.ic_app))
+                          .setColor(0xFF078A39)
+                          .setContentTitle("Zappio")
+                          .setContentText(text)
+                          .setContentIntent(open)
+                          .setAutoCancel(true);
+                  if (call) {
+                      b.setCategory(Notification.CATEGORY_CALL).setFullScreenIntent(open, true);
+                      if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(45000);
+                  }
+                  Notification n = b.build();
+                  if (call) n.flags |= Notification.FLAG_INSISTENT;
+                  nm.notify(call ? 3 : 2, n);
+              }
+          }
+          EOF
+
+          cat > app/src/main/res/drawable/ic_notify.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+            <path android:fillColor="#FFFFFF"
+                android:pathData="M4,3h16a2,2 0 0 1 2,2v11a2,2 0 0 1 -2,2H8l-5,4V5a2,2 0 0 1 1,-2zM13,6l-5,6h3l-1,4 6,-7h-3z"/>
+          </vector>
+          EOF
+
       - name: Build APK
-        run: cd android && gradle assembleDebug --no-daemon
-
-      - name: Collect files
-        run: |
-          mkdir out
-          cp android/app/build/outputs/apk/debug/app-debug.apk out/Zappio.apk
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Zappio-APK
-          path: out/
+        run:
