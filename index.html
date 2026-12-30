@@ -103,7 +103,13 @@ main h3{text-transform:uppercase;letter-spacing:1px}
 .full input[type=text]{flex:1;padding:12px;border-radius:20px;background:#222;color:#fff}
 #menu{max-height:70vh;overflow-y:auto}
 </style>
-</head><body><div id="app"><div style="margin:auto;text-align:center"><img src="icon-192.png" alt="" width="96" height="96"><p style="margin-top:12px;color:var(--g)">Zappio load ho raha hai...</p></div></div>
+<style>
+.chat .m.jumbo{font-size:44px;line-height:1.3}.chat .m.jumbo .time{line-height:1.3}
+.etabs{flex:none}.etabs button{padding:10px 0;color:var(--sub);border-bottom:2px solid transparent}.etabs button.on{color:#1fa855;border-color:#1fa855}
+.chat .egrid{flex:1;min-height:0;grid-auto-rows:46px;align-content:start}.chat .egrid button{height:46px;padding:0;line-height:1}
+.liked{color:#f0245a}.liked svg{fill:currentColor}
+</style>
+</head><body><div id="app"><div style="margin:auto;text-align:center"><img src="icon-192.png" alt="" width="96" height="96"><p style="margin-top:12px;color:var(--g)">Loading Zappio...</p></div></div>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
@@ -111,7 +117,7 @@ main h3{text-transform:uppercase;letter-spacing:1px}
 firebase.initializeApp({apiKey:"AIzaSyCHMR5QJ6d9IXjBJ3tx101b_9Tuj8-JIIw",authDomain:"zappio-c40b6.firebaseapp.com",projectId:"zappio-c40b6",appId:"1:918616732914:web:c1710d32e502c241250c6b"});
 const auth=firebase.auth(),db=firebase.firestore(),FV=firebase.firestore.FieldValue,app=document.getElementById('app');
 const $=s=>app.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const P={trash:'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6',play:'M7 4l13 8-13 8z',pause:'M7 5h3v14H7zM14 5h3v14h-3z',group:'M12 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6M6 20c0-8 12-8 12 0M5 8a2 2 0 1 0 0 4M19 8a2 2 0 1 1 0 4M2 19c0-3 1-5 4-5M22 19c0-3-1-5-4-5',link:'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',warn:'M12 3L2 21h20zM12 10v5M12 18h.01',dots:'M12 5h.01M12 12h.01M12 19h.01',smile:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 14q4 4 8 0M9 9h.01M15 9h.01',clip:'M20 11l-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 5 5l-9 9a1 1 0 0 1-2-2l8-8',mic:'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',cam:'M3 7h4l2-3h6l2 3h4v13H3zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6',stop:'M6 6h12v12H6z',chat:'M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z',status:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8v8M8 12h8',call:'M5 3h4l2 5-3 2a13 13 0 0 0 6 6l2-3 5 2v4c0 1-1 2-2 2C10 21 3 14 3 5c0-1 1-2 2-2z',video:'M3 6h12v12H3zM15 10l6-4v12l-6-4',set:'M4 7h16M4 17h16M9 4v6M15 14v6',back:'M19 12H5M11 6l-6 6 6 6',send:'M3 3l18 9-18 9 3-9zM6 12h15',img:'M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 6',one:'M5 12l5 5L20 7',two:'M2 12l5 5L17 7M12 16l1 1L23 7',block:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M6 6l12 12',key:'M8 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 13h10M19 13v4',lock:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',pin:'M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11zM12 8v4',list:'M7 3h14v14H7zM3 7v14h14M14 8a2 2 0 1 0 0 .1M11 14c1-3 5-3 6 0',art:'M12 3a9 9 0 1 0 0 18c3 0 0-4 3-4h3c5 0 3-14-6-14M7 11h.1M10 7h.1M15 7h.1',cast:'M3 4h18v13H9l-5 4v-4H3zM8 10h.1M12 8c2 1 2 3 0 5M15 7c3 2 3 5 0 7',cal:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4',bell:'M6 17V10a6 6 0 0 1 12 0v7l2 2H4zM10 22h4',data:'M12 3a9 9 0 1 0 9 9M12 12V3',help:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9 9c1-3 7-2 5 1l-2 2v2M12 17h.1',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21c1-8 15-8 16 0',find:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2'};
+const P={up:'M6 15l6-6 6 6',down:'M6 9l6 6 6-6',left:'M15 6l-6 6 6 6',right:'M9 6l6 6-6 6',heart:'M12 20s-8-5-8-11a4 4 0 0 1 8-2 4 4 0 0 1 8 2c0 6-8 11-8 11z',out:'M7 17L17 7M8 7h9v9',in:'M17 7L7 17M16 17H7V8',x:'M6 6l12 12M18 6L6 18',rot:'M20 12a8 8 0 1 1-3-6M18 2v5h-5',pen:'M4 20l4-1L19 8l-3-3L5 16z',undo:'M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10',once:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M10 9l2-1v8',folder:'M3 6h6l2 2h10v11H3z',hand:'M7 11v10H3V11zM7 11l5-8c3 0 3 3 2 6h6l-2 12H7',paw:'M12 13c-4 0-7 7-3 7l3-1 3 1c4 0 1-7-3-7M5 10h.1M9 6h.1M15 6h.1M19 10h.1',food:'M6 3v18M3 3v5a3 3 0 0 0 6 0V3M18 21V3c-5 3-5 10 0 11',ball:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18',car:'M3 17v-5l2-5h14l2 5v5zM3 12h18M7 17v3M17 17v3',bulb:'M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0l-1 4H9z',trash:'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6',play:'M7 4l13 8-13 8z',pause:'M7 5h3v14H7zM14 5h3v14h-3z',group:'M12 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6M6 20c0-8 12-8 12 0M5 8a2 2 0 1 0 0 4M19 8a2 2 0 1 1 0 4M2 19c0-3 1-5 4-5M22 19c0-3-1-5-4-5',link:'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',warn:'M12 3L2 21h20zM12 10v5M12 18h.01',dots:'M12 5h.01M12 12h.01M12 19h.01',smile:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 14q4 4 8 0M9 9h.01M15 9h.01',clip:'M20 11l-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 5 5l-9 9a1 1 0 0 1-2-2l8-8',mic:'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',cam:'M3 7h4l2-3h6l2 3h4v13H3zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6',stop:'M6 6h12v12H6z',chat:'M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z',status:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8v8M8 12h8',call:'M5 3h4l2 5-3 2a13 13 0 0 0 6 6l2-3 5 2v4c0 1-1 2-2 2C10 21 3 14 3 5c0-1 1-2 2-2z',video:'M3 6h12v12H3zM15 10l6-4v12l-6-4',set:'M4 7h16M4 17h16M9 4v6M15 14v6',back:'M19 12H5M11 6l-6 6 6 6',send:'M3 3l18 9-18 9 3-9zM6 12h15',img:'M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 6',one:'M5 12l5 5L20 7',two:'M2 12l5 5L17 7M12 16l1 1L23 7',block:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M6 6l12 12',key:'M8 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 13h10M19 13v4',lock:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',pin:'M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11zM12 8v4',list:'M7 3h14v14H7zM3 7v14h14M14 8a2 2 0 1 0 0 .1M11 14c1-3 5-3 6 0',art:'M12 3a9 9 0 1 0 0 18c3 0 0-4 3-4h3c5 0 3-14-6-14M7 11h.1M10 7h.1M15 7h.1',cast:'M3 4h18v13H9l-5 4v-4H3zM8 10h.1M12 8c2 1 2 3 0 5M15 7c3 2 3 5 0 7',cal:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4',bell:'M6 17V10a6 6 0 0 1 12 0v7l2 2H4zM10 22h4',data:'M12 3a9 9 0 1 0 9 9M12 12V3',help:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9 9c1-3 7-2 5 1l-2 2v2M12 17h.1',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21c1-8 15-8 16 0',find:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2'};
 const ic=n=>`<svg viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
 const pic=s=>typeof s==='string'&&s.startsWith('data:image/')?esc(s):'';
 const av=u=>pic(u.dp)?`<img class="av" alt="" src="${pic(u.dp)}">`:`<span class="av">${esc((u.name||'?')[0].toUpperCase())}</span>`;
@@ -159,15 +165,24 @@ const inChat=(m,id)=>G[id]?m.to===id:!m.g&&m.p.includes(id);
 let actAt={},myAct=null,player=null;
 function setAct(k,to){if(!me)return;const now=Date.now();if(k){if(myAct&&myAct.k===k&&myAct.to===to&&now-myAct.at<3000)return;myAct={k,to,at:now}}else{if(!myAct)return;myAct=null}mine().set({act:myAct},{merge:true}).catch(()=>{})}
 function activity(c){const g=G[c];for(const i of g?g.members:[c]){const u=users[i];if(i===me||!u?.act||u.act.to!==(g?c:me)||Date.now()-(actAt[i]||0)>7000)continue;return (g?esc(u.name)+' ':'')+(u.act.k==='voice'?ic('mic')+' recording voice...':'typing...')}return ''}
+let sent={};
+const PARTS={dp:['dp'],about:['about'],code:['code'],seen:['seen','away']};
+function publish(n){const put=(k,ref,d)=>{const s=JSON.stringify(d);if(sent[k]===s)return;sent[k]=s;ref.set(d).catch(()=>{delete sent[k]})};
+put('pub',db.collection('pub').doc(me),{name:n.name||'User',act:n.act||null});
+for(const [k,f] of Object.entries(PARTS)){if(k==='seen'&&!n.seen)continue;put(k,db.collection('card').doc(me).collection('f').doc(k),Object.fromEntries(f.map(x=>[x,n[x]??null])))}}
 function watch(id){if(watched[id])return;const redraw=()=>{list();if(open)head();refresh()};
-watched[id]=[db.collection('users').doc(id).onSnapshot(d=>{if(!d.exists)return;const old=users[id],n=d.data();if(old&&n.act&&n.act.at!==old.act?.at){actAt[id]=Date.now();setTimeout(()=>{list();head()},7500)}users[id]=mask(id,n);if(id===me){my=users[me];my.light??=true;app.className=my.light?'light':'';(my.contacts||[]).forEach(watch)}redraw()},fail),db.collection('status').doc(id).onSnapshot(d=>{if(d.exists)stats[id]=d.data();redraw()},()=>{})]}
+const status=db.collection('status').doc(id).onSnapshot(d=>{if(d.exists)stats[id]=d.data();redraw()},()=>{});
+if(id===me){watched[id]=[status,db.collection('users').doc(id).onSnapshot(d=>{if(!d.exists)return;my=users[me]=d.data();my.light??=true;app.className=my.light?'light':'';(my.contacts||[]).forEach(watch);publish(my);redraw()},fail)];return}
+const got={pub:{}},merge=()=>{users[id]={name:'User',...Object.assign({},...Object.values(got))};redraw()};
+watched[id]=[status,db.collection('pub').doc(id).onSnapshot(d=>{if(!d.exists)return;const old=got.pub,n=d.data();if(old.name&&n.act&&n.act.at!==old.act?.at){actAt[id]=Date.now();setTimeout(()=>{list();head()},7500)}got.pub=n;merge()},()=>{}),
+...Object.keys(PARTS).map(k=>db.collection('card').doc(id).collection('f').doc(k).onSnapshot(d=>{got[k]=d.data()||{};merge()},()=>{got[k]=k==='seen'?{hide:true}:{};merge()}))]}
 function list(){const box=$('#list');if(!box)return;
 if(tab==='chats'){const last=id=>msgs.filter(m=>inChat(m,id)).at(-1),mineC=my.contacts||[];
 const req=[...new Set(msgs.filter(m=>!m.g&&m.to===me&&!mineC.includes(m.from)).map(m=>m.from))];req.forEach(watch);
 const unseen=i=>msgs.filter(m=>inChat(m,i)&&m.from!==me&&!m.read).length,all=[...mineC,...Object.keys(G)];
 const item=i=>{const u=info(i),l=last(i),n=unseen(i);if(!(u.name||'').toLowerCase().includes(find.toLowerCase())||flt==='Unread'&&!n||flt==='Favorites'&&!(my.fav||[]).includes(i)||flt==='Groups'&&!G[i])return '';
-const tick=l&&l.from===me&&!G[i]?`<span class="tick ${l.st===2?'seen':''}">${l.st?'&#10003;&#10003;':'&#10003;'}</span> `:'';
-const txt=l?tick+(l.aud?ic('mic')+' Voice message':l.img?'&#128247; Photo':esc(l.text)):G[i]?esc(u.type):presence(u);
+const tick=l&&l.from===me&&!G[i]?`<span class="tick ${l.st===2?'seen':''}">${ic(l.st?'two':'one')}</span> `:'';
+const txt=l?tick+(l.aud?ic('mic')+' Voice message':l.img?ic('img')+' Photo':esc(l.text)):G[i]?esc(u.type):presence(u);
 const a=activity(i);return `<button class="row" data-id="${i}">${av(u)}<span class="gr"><span class="ln"><b>${esc(u.name)}</b><small class="${n?'new':''}">${l?short(l.time):''}</small></span><span class="ln"><small class="${a?'act':''}">${a||txt}</small>${n?`<span class="badge">${n}</span>`:''}</span></span></button>`};
 const total=all.filter(unseen).length,nb=app.querySelector('[data-t="chats"]');if(nb){nb.querySelector('.badge')?.remove();if(total)nb.insertAdjacentHTML('beforeend',`<span class="badge">${total}</span>`)}
 box.innerHTML=(all.sort((a,b)=>(last(b)?.time||0)-(last(a)?.time||0)).map(item).join('')||'<small>No chats here yet</small>')+(req.length?`<button class="row" id="mr">${ic('user')}<span class="gr">Message requests</span><span class="badge">${req.length}</span></button>`:'');
@@ -213,11 +228,11 @@ const changed=g&&put('.body',(g?'':btn('msg','Message')+btn('fav',(my.fav||[]).i
 let extra;
 if(!g){const fav=(my.fav||[]).includes(id),blk=(my.blocked||[]).includes(id),st=presence(u);
 put('.top1',`<div class="ring">${av(u)}${online(u)?'<i></i>':''}</div><h2>${esc(u.name)}</h2><p class="on">${esc(st)}</p><small>Code: ${esc(u.code||'not available yet')}</small>${u.about?`<div class="about"><b>&ldquo;</b><span>${esc(u.about)}</span></div>`:''}`);
-const card=(k,i,t,n,sub)=>`<div class="card"><button data-a="${k}"><span class="ib">${ic(i)}</span><span class="gr"><b>${t}</b><small>${sub}</small></span><span>${n} &rsaquo;</span></button>`;
+const card=(k,i,t,n,sub)=>`<div class="card"><button data-a="${k}"><span class="ib">${ic(i)}</span><span class="gr"><b>${t}</b><small>${sub}</small></span><span>${n} ${ic('right')}</span></button>`;
 extra=put('.body',`<div class="quad">${[['msg','chat','Message'],['call','call','Call'],['video','video','Video Call'],['more','dots','More']].map(x=>`<button data-a="${x[0]}">${ic(x[1])}<span>${x[2]}</span></button>`).join('')}</div>`
 +card('media','img','Media',pics.length,pics.length?'Shared photos':'No media yet')+`<div class="grid" ${shown.media?'':'hidden'}>${pics.map(m=>`<img alt="" src="${pic(m.img)}">`).join('')}</div></div>`
 +card('links','link','Links',links.length,links.length?'Shared links':'No links yet')+`<div ${shown.links?'':'hidden'}>${links.map(l=>`<a class="lk" target="_blank" rel="noopener noreferrer" href="${esc(l)}">${esc(l)}</a>`).join('')}</div></div>`
-+`<div class="card danger"><button data-a="block">${ic('block')}<span class="gr">${blk?'Unblock':'Block'} Contact</span>&rsaquo;</button><button data-a="report">${ic('warn')}<span class="gr">Report Contact</span>&rsaquo;</button></div>`);
++`<div class="card danger"><button data-a="block">${ic('block')}<span class="gr">${blk?'Unblock':'Block'} Contact</span>${ic('right')}</button><button data-a="report">${ic('warn')}<span class="gr">Report Contact</span>${ic('right')}</button></div>`);
 extra=put('.pm',`<button data-a="fav">${fav?'Remove from Favorites':'Add to Favorites'}</button><button data-a="copy">Copy code</button>`)||extra}
 if(!top&&!changed&&!extra)return;
 v.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{if(b.dataset.u!==me)details(b.dataset.u)});
@@ -234,7 +249,7 @@ v.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const k=b.dataset.a;if(
 function sheet(h){const s=document.createElement('section');s.className='sheet';s.innerHTML=h;app.append(s);return s}
 
 function chat(id){open=id;reply=null;if(G[id])G[id].members.forEach(watch);else watch(id);const g=G[id],fresh=msgs.filter(m=>inChat(m,id)&&m.from!==me&&!m.read);unread={id:fresh[0]?.id,n:fresh.length};
-const v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><span id="dp"></span><span class="gr"><b id="who"></b><small id="pr"></small></span>${g?'':`<button id="vd" aria-label="Video call">${ic('video')}</button><button id="vc" aria-label="Voice call">${ic('call')}</button><button id="mn" aria-label="More options">${ic('dots')}</button><div class="menu" id="menu" hidden><button id="ad">Add to my chats</button><button id="bl">Block or unblock</button></div>`}</header><div class="msgs"></div><button id="rq" class="row" hidden></button><div class="emo" hidden>${['😀','😂','😍','😊','😎','😢','😡','🙏','👍','👌','👏','💪','❤️','🔥','🎉','🤝'].map(e=>`<button type="button">${e}</button>`).join('')}</div><form class="bar"><div id="rb" hidden></div><div id="lk" hidden>${ic('lock')}<br>&#8963;</div><div class="pill"><button type="button" id="em" aria-label="Emoji">${ic('smile')}</button><input id="tx" placeholder="Message" autocomplete="off">${file('ph',ic('clip'))}${file('cm',ic('cam'))}</div><button type="button" class="neon" id="go" aria-label="Send or record">${ic('mic')}</button></form>`);
+const v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><span id="dp"></span><span class="gr"><b id="who"></b><small id="pr"></small></span>${g?'':`<button id="vd" aria-label="Video call">${ic('video')}</button><button id="vc" aria-label="Voice call">${ic('call')}</button><button id="mn" aria-label="More options">${ic('dots')}</button><div class="menu" id="menu" hidden><button id="ad">Add to my chats</button><button id="bl">Block or unblock</button></div>`}</header><div class="msgs"></div><button id="rq" class="row" hidden></button><div class="emo" hidden>${['😀','😂','😍','😊','😎','😢','😡','🙏','👍','👌','👏','💪','❤️','🔥','🎉','🤝'].map(e=>`<button type="button">${e}</button>`).join('')}</div><form class="bar"><div id="rb" hidden></div><div id="lk" hidden>${ic('lock')}<br>${ic('up')}</div><div class="pill"><button type="button" id="em" aria-label="Emoji">${ic('smile')}</button><input id="tx" placeholder="Message" autocomplete="off">${file('ph',ic('clip'))}${file('cm',ic('cam'))}</div><button type="button" class="neon" id="go" aria-label="Send or record">${ic('mic')}</button></form>`);
 v.classList.add('chat');
 const q=x=>v.querySelector(x);
 if(g&&g.type==='community'&&!isAdmin(g,me))q('form').hidden=true;
@@ -258,7 +273,7 @@ function recorder(v,id,send){const q=x=>v.querySelector(x),go=q('#go');let x0=0,
 const ui=on=>{q('.pill').hidden=on;q('#rb').hidden=!on;q('#lk').hidden=!on;go.classList.toggle('hold',on);go.innerHTML=ic(on?'mic':q('#tx').value?'send':'mic')};
 async function begin(){const r=rec={locked:false,done:false,levels:[]};
 r.stop=ok=>{if(r.done)return;r.done=true;r.ok=ok;clearInterval(r.timer);r.ctx?.close();if(rec===r)rec=null;setAct(null);ui(false);if(r.mr&&r.mr.state!=='inactive')r.mr.stop()};
-ui(true);q('#rb').innerHTML='<span class="dot">'+ic('mic')+'</span><span class="tm">0:00</span><span class="hint">&#8249; Slide to cancel</span>';
+ui(true);q('#rb').innerHTML='<span class="dot">'+ic('mic')+'</span><span class="tm">0:00</span><span class="hint">'+ic('left')+' Slide to cancel</span>';
 try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const off=()=>st.getTracks().forEach(t=>t.stop());if(r.done)return off();
 const mr=r.mr=new MediaRecorder(st,{audioBitsPerSecond:24000}),parts=[];let an,buf,t0=Date.now();
 try{r.ctx=new AudioContext();an=r.ctx.createAnalyser();an.fftSize=256;r.ctx.createMediaStreamSource(st).connect(an);buf=new Uint8Array(an.fftSize)}catch(e){an=null}
@@ -334,17 +349,17 @@ on('bs',()=>{const ids=[...app.querySelectorAll('main input:checked')].map(c=>c.
 let pc,stream,callUnsub,callUI;
 function log(name,v,dir,id){try{const k='calls'+me,h=JSON.parse(localStorage[k]||'[]');h.unshift({id,name,v,dir,at:Date.now()});localStorage[k]=JSON.stringify(h.slice(0,30))}catch(e){}list()}
 // ===== CALLS =====
-// Free TURN account (metered.ca) ke credentials yahan paste karein:
-const TURN={username:'fed8d09c632908f4fbfe3046',credential:'sU4494g1EBSssgh+'};
-const iceServers=()=>[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.relay.metered.ca:80'},...(TURN.username?[{urls:['turn:global.relay.metered.ca:80','turn:global.relay.metered.ca:80?transport=tcp','turn:global.relay.metered.ca:443','turns:global.relay.metered.ca:443?transport=tcp'],...TURN}]:[])];
+let turn=null;
+async function getTurn(){if(turn)return;try{const t=await auth.currentUser.getIdToken(),r=await fetch(NOTIFY_URL,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:'{"ice":true}'}),c=await r.json();if(c.username)turn=c}catch(e){}}
+const iceServers=()=>[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.relay.metered.ca:80'},...(turn?[{urls:['turn:global.relay.metered.ca:80','turn:global.relay.metered.ca:80?transport=tcp','turn:global.relay.metered.ca:443','turns:global.relay.metered.ca:443?transport=tcp'],...turn}]:[])];
 let callTimer,ringTimeout;
-const callFail=e=>e.name==='NotAllowedError'?alert('Camera/Microphone ki permission band hai. Browser settings mein is site ko Allow karein, phir dobara call karein.'):fail(e);
+const callFail=e=>e.name==='NotAllowedError'?alert('Camera or microphone permission is off. Allow it for this site in your browser settings, then call again.'):fail(e);
 function callState(t){const e=callUI?.querySelector('.cst');if(e)e.textContent=t}
 function hang(ref){if(callUnsub)callUnsub();callUnsub=null;clearInterval(callTimer);clearTimeout(ringTimeout);pc?.close();stream?.getTracks().forEach(t=>t.stop());if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(callUI){callUI.remove();if(history.state?.call)history.back()}pc=stream=callUI=null;ref?.delete().catch(()=>{})}
 const cbtn=(id,icon,label,cls='')=>`<button class="cb ${cls}" id="${id}"><span>${ic(icon)}</span>${label}</button>`;
 function callScreen(id,v,state,ref,buttons){const u=users[id]||{name:'Zappio user'};
 callUI=sheet(`<video id="rv" autoplay playsinline autopictureinpicture></video><video id="lv" autoplay playsinline muted></video>
-<header><button id="min" aria-label="Minimize">&#8964;</button><div class="gr"><b>Zappio</b><small>${ic(v?'video':'call')} ${v?'Video':'Audio'} Call</small></div><span style="width:44px"></span></header>
+<header><button id="min" aria-label="Minimize">${ic('down')}</button><div class="gr"><b>Zappio</b><small>${ic(v?'video':'call')} ${v?'Video':'Audio'} Call</small></div><span style="width:44px"></span></header>
 <div class="who">${av(u)}<h2>${esc(u.name)}</h2><p class="cst">${state}</p></div><div class="cbar">${buttons}</div>`);
 document.body.append(callUI);history.pushState({call:1},'');callUI.classList.add('callx');if(v)callUI.classList.add('vid');
 const ui=callUI;ui.querySelector('#min').onclick=e=>{e.stopPropagation();minimize(ui)};floating(ui);
@@ -365,14 +380,15 @@ async function setup(v,ref){const ui=callUI;let face='user';
 const s=await navigator.mediaDevices.getUserMedia({audio:true,video:v&&{facingMode:face}});
 if(callUI!==ui){s.getTracks().forEach(t=>t.stop());throw new Error('ended')}
 stream=s;const q=x=>ui.querySelector(x);q('#lv').srcObject=s;
+await getTurn();if(callUI!==ui)throw new Error('ended');
 const conn=pc=new RTCPeerConnection({iceServers:iceServers()});s.getTracks().forEach(t=>conn.addTrack(t,s));
 conn.ontrack=e=>{const r=q('#rv');r.srcObject=e.streams[0];r.play().catch(()=>callState('Tap screen for sound'))};
 conn.oniceconnectionstatechange=()=>{if(pc!==conn)return;const x=conn.iceConnectionState;
 if((x==='connected'||x==='completed')){ui.classList.add('live');if(!callTimer||!ui._on){ui._on=true;const t0=Date.now(),tick=()=>{const n=Math.floor((Date.now()-t0)/1000);callState(String(n/60|0).padStart(2,'0')+':'+String(n%60).padStart(2,'0'))};tick();callTimer=setInterval(tick,1000)}}
-else if(x==='failed'){alert('Call connect nahi ho saki. Network check karein (TURN server zaroori ho sakta hai).');hang(ref)}};
+else if(x==='failed'){alert('The call could not connect. Please check your network.');hang(ref)}};
 const toggle=(id,kind)=>{const b=q(id);if(b)b.onclick=()=>{const t=stream.getTracks().find(t=>t.kind===kind);t.enabled=!t.enabled;b.classList.toggle('off',!t.enabled)}};
 toggle('#mute','audio');toggle('#camo','video');
-if(q('#flip'))q('#flip').onclick=async()=>{try{face=face==='user'?'environment':'user';const old=stream.getVideoTracks()[0];old.stop();const n=(await navigator.mediaDevices.getUserMedia({video:{facingMode:face}})).getVideoTracks()[0];n.enabled=old.enabled;if(callUI!==ui)return n.stop();await conn.getSenders().find(x=>x.track?.kind==='video').replaceTrack(n);stream.removeTrack(old);stream.addTrack(n);q('#lv').srcObject=stream}catch(e){alert('Camera switch nahi hua')}}}
+if(q('#flip'))q('#flip').onclick=async()=>{try{face=face==='user'?'environment':'user';const old=stream.getVideoTracks()[0];old.stop();const n=(await navigator.mediaDevices.getUserMedia({video:{facingMode:face}})).getVideoTracks()[0];n.enabled=old.enabled;if(callUI!==ui)return n.stop();await conn.getSenders().find(x=>x.track?.kind==='video').replaceTrack(n);stream.removeTrack(old);stream.addTrack(n);q('#lv').srcObject=stream}catch(e){alert('Could not switch the camera')}}}
 async function sdp(d){const c=pc;await c.setLocalDescription(d);await new Promise(r=>{if(c.iceGatheringState==='complete')return r();c.onicegatheringstatechange=()=>c.iceGatheringState==='complete'&&r();setTimeout(r,3000)});return JSON.stringify(c.localDescription)}
 async function call(id,v){if(pc||callUI)return;const ref=db.collection('calls').doc(id),name=users[id].name;
 callScreen(id,v,'Calling...',ref,controls(v));const ui=callUI;
@@ -385,7 +401,7 @@ else if(x.ringing)callState('Ringing...')})}
 catch(e){if(callUI===ui){hang(ref);callFail(e)}}}
 async function incoming(d){const ref=d.ref,c=d.data();if(!c){if(callUnsub==null&&callUI)hang();return}
 if(c.answer||pc||callUI||Date.now()-ms(c.at)>60000)return;watch(c.from);
-if(!users[c.from]){try{users[c.from]=(await db.collection('users').doc(c.from).get()).data()}catch(e){}if(pc||callUI)return}
+if(!users[c.from]){try{users[c.from]=(await db.collection('pub').doc(c.from).get()).data()}catch(e){}if(pc||callUI)return}
 const name=users[c.from]?.name||'Zappio user';if((my.noCall||[]).includes(c.from))return;log(name,c.video,'Missed',c.from);
 callScreen(c.from,c.video,'Incoming call...',ref,cbtn('end','call','Decline','end')+cbtn('acc','call','Accept','ok'));const ui=callUI;
 ref.update({ringing:true}).catch(()=>{});
@@ -394,7 +410,6 @@ ui.querySelector('#acc').onclick=async()=>{try{const k='calls'+me,x=JSON.parse(l
 try{await setup(c.video,ref);await pc.setRemoteDescription(JSON.parse(c.offer));const answer=await sdp(await pc.createAnswer());if(callUI===ui)await ref.update({answer})}catch(e){if(callUI===ui){hang(ref);callFail(e)}}}}
 
 // ===== PUSH NOTIFICATIONS =====
-// Vercel deploy ke baad apna link yahan likhein, e.g. https://zappio-push.vercel.app/api/notify
 const NOTIFY_URL='https://zappio-push.vercel.app/api/notify';
 const notified=new Set();
 function notify(body){if(!NOTIFY_URL||!auth.currentUser)return;
@@ -409,12 +424,13 @@ const read=new Set(msgs.filter(m=>m.read).map(m=>m.id));
 msgs=q.docs.map(d=>{const x=d.data();return{...x,id:d.id,time:ms(x.at),pending:d.metadata.hasPendingWrites,read:read.has(d.id)||x.st===2}}).sort((a,b)=>a.time-b.time);
 if(!first&&window.Notification&&Notification.permission==='granted'&&document.hidden&&msgs.some(m=>m.to===me&&m.st===0))try{new Notification('Zappio: new message')}catch(e){}
 msgs.forEach(m=>{if(m.from===me&&!m.pending&&Date.now()-m.time<60000&&!notified.has(m.id)){notified.add(m.id);notify({msg:m.id})}});
+if(!first&&!document.hidden&&!ringing&&q.docChanges().some(c=>{const x=c.doc.data();return c.type==='added'&&x.from!==me&&x.st===0}))toneGet('msg').then(b=>play(b,false));
 first=false;mark();thread();list()},fail),
 db.collection('groups').where('members','array-contains',me).onSnapshot(q=>{G={};q.forEach(d=>G[d.id]=d.data());mark();list();if(open){head();thread()}refresh()},fail),
 db.collection('calls').doc(me).onSnapshot(incoming,fail)]}
 
 document.addEventListener('visibilitychange',()=>{ping();if(document.hidden){setAct(null);if(rec&&!rec.locked)rec.stop(false)}if(!document.hidden)thread()});
-auth.onAuthStateChanged(async u=>{unsub.forEach(f=>f());unsub=[];Object.values(watched).flat().forEach(f=>f());watched={};G={};stats={};clearInterval(beat);hang();rec?.stop(false);stopVoice();myAct=null;actAt={};users={};msgs=[];my={};open=null;shown=null;me=u?.uid;
+auth.onAuthStateChanged(async u=>{unsub.forEach(f=>f());unsub=[];Object.values(watched).flat().forEach(f=>f());watched={};sent={};turn=null;G={};stats={};clearInterval(beat);hang();rec?.stop(false);stopVoice();myAct=null;actAt={};users={};msgs=[];my={};open=null;shown=null;me=u?.uid;
 if(!u)return login();
 try{const d=(await mine().get()).data();if(newName||!d?.name)await mine().set({name:newName||u.email.split('@')[0]},{merge:true});newName='';await ping();my=(await mine().get()).data();my.light??=true;app.className=my.light?'light':'';await makeCode();}catch(e){fail(e)}
 beat=setInterval(()=>{if(!document.hidden)ping();list();if(open)head()},30000);tab='chats';shell();start()});
@@ -444,22 +460,22 @@ m.innerHTML='<label class="set"><span class="gr"><b>Light mode</b></span><input 
 $('#lm').onchange=e=>{save('light',e.target.checked);app.className=my.light?'light':''};
 m.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{localStorage['z_'+b.dataset.p]=b.dataset.v;theme();again()});
 }else if(k==='location'){
-m.innerHTML='<div class="form"><p>Apni current location kisi contact ko bhejein.</p>'+pickOne()+'<button class="neon" id="loc">Send location</button></div>';
-$('#loc').onclick=()=>{const to=$('#to').value,b=$('#loc');if(!to)return alert('Pehle contact add karein');b.textContent='Location le rahe hain...';
-navigator.geolocation.getCurrentPosition(p=>{sendText(to,'📍 https://maps.google.com/?q='+p.coords.latitude+','+p.coords.longitude);again()},()=>{alert('Location on karein aur permission dein');again()},{enableHighAccuracy:true,timeout:20000})};
+m.innerHTML='<div class="form"><p>Send your current location to a contact.</p>'+pickOne()+'<button class="neon" id="loc">Send location</button></div>';
+$('#loc').onclick=()=>{const to=$('#to').value,b=$('#loc');if(!to)return alert('Add a contact first');b.textContent='Getting location...';
+navigator.geolocation.getCurrentPosition(p=>{sendText(to,'Location: https://maps.google.com/?q='+p.coords.latitude+','+p.coords.longitude);again()},()=>{alert('Turn on location and allow permission');again()},{enableHighAccuracy:true,timeout:20000})};
 }else if(k==='lists'){
 const L=my.lists||[];
 m.innerHTML=L.map((l,i)=>'<button class="set" data-i="'+i+'">'+ic('list')+'<span class="gr"><b>'+esc(l.n)+'</b><small>'+l.ids.map(id=>esc(users[id]?.name||'User')).join(', ')+'</small><small>Tap to delete</small></span></button>').join('')+'<h3>NEW LIST</h3><div class="form"><input id="ln" maxlength="30" placeholder="List name (Family, Work...)">'+friends().map(([i,x])=>'<label class="row"><input type="checkbox" value="'+i+'"><span class="gr">'+esc(x.name)+'</span></label>').join('')+'<button class="neon" id="la">Save list</button></div>';
-$('#la').onclick=()=>{const n=$('#ln').value.trim(),ids=[...m.querySelectorAll('input:checked')].map(c=>c.value);if(!n||!ids.length)return alert('Naam likhein aur contacts chunein');save('lists',[...L,{n,ids}]);again()};
+$('#la').onclick=()=>{const n=$('#ln').value.trim(),ids=[...m.querySelectorAll('input:checked')].map(c=>c.value);if(!n||!ids.length)return alert('Enter a name and choose contacts');save('lists',[...L,{n,ids}]);again()};
 m.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{if(confirm('Delete this list?')){save('lists',L.filter((_,i)=>i!=b.dataset.i));again()}});
 }else if(k==='events'){
 const E=my.events||[];
 m.innerHTML=E.map((e,i)=>'<div class="set"><span class="gr"><b>'+esc(e.n)+'</b><small>'+fmt(e.at)+'</small></span><button data-s2="'+i+'">Share</button> <button data-d="'+i+'">Delete</button></div>').join('')+'<h3>NEW EVENT</h3><div class="form"><input id="en" maxlength="60" placeholder="Event name"><input id="ed" type="datetime-local"><button class="neon" id="ea">Save event</button><p>Share to:</p>'+pickOne()+'</div>';
-$('#ea').onclick=()=>{const n=$('#en').value.trim(),at=new Date($('#ed').value).getTime();if(!n||!at)return alert('Naam aur waqt likhein');save('events',[...E,{n,at}].sort((a,b)=>a.at-b.at));again()};
+$('#ea').onclick=()=>{const n=$('#en').value.trim(),at=new Date($('#ed').value).getTime();if(!n||!at)return alert('Enter a name and time');save('events',[...E,{n,at}].sort((a,b)=>a.at-b.at));again()};
 m.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{save('events',E.filter((_,i)=>i!=b.dataset.d));again()});
-m.querySelectorAll('[data-s2]').forEach(b=>b.onclick=()=>{const e=E[b.dataset.s2],to=$('#to').value;if(to)sendText(to,'📅 '+e.n+' - '+fmt(e.at))});
-}else if(k==='notifications')m.innerHTML='<p style="padding:16px">App band hone par message aur call ki notification aati hai. Awaaz ya vibration badalne ke liye phone ki Settings → Apps → Zappio → Notifications kholein. Background usage ON rakhein.</p>';
-else m.innerHTML='<p style="padding:16px">One tick: sent. Two ticks: delivered. Blue ticks: seen.<br><br>Contact add karne ke liye us ka code istemal karein.<br><br>Calls aur messages app band hone par bhi notify hote hain (Android app mein).</p>';
+m.querySelectorAll('[data-s2]').forEach(b=>b.onclick=()=>{const e=E[b.dataset.s2],to=$('#to').value;if(to)sendText(to,'Event: '+e.n+' - '+fmt(e.at))});
+}else if(k==='notifications')m.innerHTML='<p style="padding:16px">You get message and call notifications even when the app is closed. To change sound or vibration, open your phone Settings, then Apps, Zappio, Notifications. Keep background usage on.</p>';
+else m.innerHTML='<p style="padding:16px">One tick: sent. Two ticks: delivered. Blue ticks: seen.<br><br>Use a person’s code to add them as a contact.<br><br>The Android app notifies you about calls and messages even when it is closed.</p>';
 };
 </script>
 <script>
@@ -479,7 +495,7 @@ const toneGet=async k=>(await (await caches.open('ztones')).match(toneKey(k)))?.
 async function toneSet(k,blob,name){const c=await caches.open('ztones');if(blob)await c.put(toneKey(k),new Response(blob));else await c.delete(toneKey(k));
 localStorage['z_tn_'+k]=name;
 let ok=true;if(window.ZappioNative&&ZappioNative.setTone){const d=blob?await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(blob)}):'';ok=ZappioNative.setTone(k,d)}
-alert(ok?'Tone set: '+name:'App band hone wali notification mein ye tone set nahi ho saki')}
+alert(ok?'Tone set: '+name:'Could not set this tone for notifications when the app is closed')}
 let player2;
 async function play(blob,loop){stopTone();if(!blob)return;player2=new Audio(URL.createObjectURL(blob));player2.loop=loop;player2.play().catch(()=>{})}
 function stopTone(){if(player2){player2.pause();player2=null}}
@@ -487,46 +503,42 @@ ITEMS.splice(5,0,['tones','bell','Ringtones','Call ringtone and message tone']);
 const toneBase=page;
 page=function(k){stopTone();if(k!=='tones')return toneBase(k);
 topBar('Ringtones',()=>{stopTone();shell()});const m=$('main');
-const block=(kind,title,list)=>'<h3>'+title+' (abhi: '+esc(pref('tn_'+kind,'Default'))+')</h3>'+Object.entries(list).map(([i,t])=>'<div class="set"><span class="gr"><b>'+t[0]+'</b></span><button data-try="'+kind+':'+i+'">▶ Play</button> <button data-use="'+kind+':'+i+'">Set</button></div>').join('')+
-'<div class="form"><label class="row">📁 Add from mobile<input type="file" accept="audio/*" data-file="'+kind+'" hidden></label><label class="row">🎬 Extract from video<input type="file" accept="video/*" data-file="'+kind+'" hidden></label><button data-reset="'+kind+'">Default tone</button></div>';
-m.innerHTML='<div class="form"><label>Start second (apni file ke liye)<input id="st" type="number" min="0" value="0"></label><label>Call tone ki lambai (30–45 sec)<input id="ln2" type="number" min="30" max="45" value="40"></label><button id="stp">■ Stop</button></div>'+block('ring','CALL RINGTONE',RINGS)+block('msg','MESSAGE TONE',DINGS);
+const block=(kind,title,list)=>'<h3>'+title+' (current: '+esc(pref('tn_'+kind,'Default'))+')</h3>'+Object.entries(list).map(([i,t])=>'<div class="set"><span class="gr"><b>'+t[0]+'</b></span><button data-try="'+kind+':'+i+'">'+ic('play')+' Play</button> <button data-use="'+kind+':'+i+'">Set</button></div>').join('')+
+'<div class="form"><label class="row">'+ic('folder')+' Add from mobile<input type="file" accept="audio/*" data-file="'+kind+'" hidden></label><label class="row">'+ic('video')+' Extract from video<input type="file" accept="video/*" data-file="'+kind+'" hidden></label><button data-reset="'+kind+'">Default tone</button></div>';
+m.innerHTML='<div class="form"><label>Start second (for your own file)<input id="st" type="number" min="0" value="0"></label><label>Call tone length (30–45 sec)<input id="ln2" type="number" min="30" max="45" value="40"></label><button id="stp">'+ic('stop')+' Stop</button></div>'+block('ring','CALL RINGTONE',RINGS)+block('msg','MESSAGE TONE',DINGS);
 const make=v=>{const [kind,i]=v.split(':');return [kind,synth((kind==='ring'?RINGS:DINGS)[i],kind==='ring'?32:1.2),(kind==='ring'?RINGS:DINGS)[i][0]]};
 $('#stp').onclick=stopTone;
 m.querySelectorAll('[data-try]').forEach(b=>b.onclick=()=>play(make(b.dataset.try)[1],false));
 m.querySelectorAll('[data-use]').forEach(b=>b.onclick=async()=>{const [kind,blob,n]=make(b.dataset.use);stopTone();await toneSet(kind,blob,n);page('tones')});
 m.querySelectorAll('[data-reset]').forEach(b=>b.onclick=async()=>{await toneSet(b.dataset.reset,null,'Default');page('tones')});
-m.querySelectorAll('[data-file]').forEach(x=>x.onchange=async()=>{const f=x.files[0],kind=x.dataset.file;if(!f)return;if(f.size>80e6)return alert('File 80 MB se chhoti honi chahiye');
+m.querySelectorAll('[data-file]').forEach(x=>x.onchange=async()=>{const f=x.files[0],kind=x.dataset.file;if(!f)return;if(f.size>80e6)return alert('The file must be smaller than 80 MB');
 const start=Math.max(0,+$('#st').value||0),secs=kind==='ring'?Math.min(45,Math.max(30,+$('#ln2').value||40)):1.5;
-try{const blob=await cut(f,start,secs,kind==='ring'?30:.5);await toneSet(kind,blob,f.name.slice(0,30));play(blob,false);page('tones')}catch(e){alert('Is file se audio nahi nikli. Start second kam karein ya doosri file chunein.')}});
+try{const blob=await cut(f,start,secs,kind==='ring'?30:.5);await toneSet(kind,blob,f.name.slice(0,30));play(blob,false);page('tones')}catch(e){alert('Could not get audio from this file. Lower the start second or choose another file.')}});
 };
-// App khuli ho to bhi chuni hui tone bajay
+// Play the chosen tone while the app is open too
 let ringing=false;
-new MutationObserver(()=>{const on=!!document.getElementById('acc');if(on===ringing)return;ringing=on;if(on)toneGet('ring').then(b=>{if(ringing)play(b,true)});else stopTone()}).observe(app,{childList:true,subtree:true});
-let seenAt=Date.now();
-setInterval(()=>{const n=msgs.filter(x=>x.to===me&&x.time>seenAt);if(!n.length)return;seenAt=Math.max(...n.map(x=>x.time));if(!document.hidden&&!ringing)toneGet('msg').then(b=>play(b,false))},1000);
+new MutationObserver(()=>{const on=!!document.getElementById('acc');if(on===ringing)return;ringing=on;if(on)toneGet('ring').then(b=>{if(ringing)play(b,true)});else stopTone()}).observe(document.body,{childList:true,subtree:true});
 </script>
 <script>
-function mask(id,n){if(id===me)return n;const has=k=>(n[k]||[]).includes(me),x={...n};
-if(n.dpNone||has('hideDp'))x.dp='';if(n.aboutNone||has('hideAbout'))x.about='';if(n.codeNone||has('hideCode'))x.code='';if(has('hideSeen'))x.hide=true;return x}
 const contacts=()=>Object.entries(users).filter(([i])=>i!==me);
 const callBtn=(i,v)=>'<button data-call="'+i+'" data-v="'+(v?1:'')+'" aria-label="'+(v?'Video':'Voice')+' call">'+ic(v?'video':'call')+'</button>';
-function wire(box){box.querySelectorAll('[data-call]').forEach(b=>b.onclick=()=>{const i=b.dataset.call;if(users[i])call(i,!!b.dataset.v);else alert('Ye contact abhi load nahi hua')})}
+function wire(box){box.querySelectorAll('[data-call]').forEach(b=>b.onclick=()=>{const i=b.dataset.call;if(users[i])call(i,!!b.dataset.v);else alert('This contact has not loaded yet')})}
 const baseList=list;let callView='';
 list=function(){const box=$('#list');if(!box||tab!=='calls')return baseList();
 let h=[];try{h=JSON.parse(localStorage['calls'+me]||'[]')}catch(e){}
-const favs=my.favCalls||[],person=([i,u])=>'<div class="cl">'+av(u)+'<span class="gr"><b>'+esc(u.name)+'</b><small>'+esc(u.about||'Zappio')+'</small></span><button data-fav="'+i+'" aria-label="Favorite">'+(favs.includes(i)?'♥':'♡')+'</button>'+callBtn(i)+callBtn(i,1)+'</div>';
+const favs=my.favCalls||[],person=([i,u])=>'<div class="cl">'+av(u)+'<span class="gr"><b>'+esc(u.name)+'</b><small>'+esc(u.about||'Zappio')+'</small></span><button data-fav="'+i+'" aria-label="Favorite">'+'<span class="'+(favs.includes(i)?'liked':'')+'">'+ic('heart')+'</span>'+'</button>'+callBtn(i)+callBtn(i,1)+'</div>';
 const q=[['pick','call','Call'],['sch','cal','Schedule'],['key','key','Code'],['fav','user','Favorites']];
 let body;
-if(callView==='pick')body='<h3>Select contact</h3>'+(contacts().map(person).join('')||'<p class="cl">Pehle contact add karein</p>');
-else if(callView==='fav')body='<h3>Favorites</h3>'+(contacts().filter(([i])=>favs.includes(i)).map(person).join('')||'<p class="cl">Call button dabayein, phir ♡ se favorite banayein</p>');
+if(callView==='pick')body='<h3>Select contact</h3>'+(contacts().map(person).join('')||'<p class="cl">Add a contact first</p>');
+else if(callView==='fav')body='<h3>Favorites</h3>'+(contacts().filter(([i])=>favs.includes(i)).map(person).join('')||'<p class="cl">Tap the heart next to a contact to add a favorite</p>');
 else if(callView==='key')body='<div class="form"><input id="cd" placeholder="ZP-XXXXXX" autocapitalize="characters"><button class="neon" id="cg">Add / Call</button></div>';
-else body='<h3>Recent</h3>'+(h.map((c,n)=>'<div class="cl'+(c.dir==='Missed'?' miss':'')+'">'+av(users[c.id]||{name:c.name})+'<span class="gr"><b>'+esc(c.name)+'</b><small><i>'+(c.dir==='Outgoing'?'↗':'↙')+'</i> '+fmt(c.at)+'</small></span>'+(c.id?callBtn(c.id,c.v):'')+'<button data-del="'+n+'" aria-label="Delete">'+ic('trash')+'</button></div>').join('')||'<p class="cl">Abhi koi call nahi</p>')+'<h3>Start a call</h3>'+contacts().map(person).join('');
+else body='<h3>Recent</h3>'+(h.map((c,n)=>'<div class="cl'+(c.dir==='Missed'?' miss':'')+'">'+av(users[c.id]||{name:c.name})+'<span class="gr"><b>'+esc(c.name)+'</b><small><i>'+ic(c.dir==='Outgoing'?'out':'in')+'</i> '+fmt(c.at)+'</small></span>'+(c.id?callBtn(c.id,c.v):'')+'<button data-del="'+n+'" aria-label="Delete">'+ic('trash')+'</button></div>').join('')||'<p class="cl">No calls yet</p>')+'<h3>Start a call</h3>'+contacts().map(person).join('');
 box.innerHTML='<div class="quick">'+q.map(([k,i,t])=>'<button data-q="'+k+'">'+ic(i)+t+'</button>').join('')+'</div>'+body;
 wire(box);
 box.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const k=b.dataset.q;if(k==='sch')return page('events');callView=callView===k?'':k;list()});
 box.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>{const i=b.dataset.fav;my.favCalls=favs.includes(i)?favs.filter(x=>x!==i):[...favs,i];mine().update({favCalls:my.favCalls}).catch(fail);list()});
 box.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(confirm('Delete this call?')){localStorage['calls'+me]=JSON.stringify(h.filter((_,n)=>n!=b.dataset.del));list()}});
-const g=$('#cg');if(g)g.onclick=async()=>{try{const d=(await db.collection('codes').doc($('#cd').value.trim().toUpperCase()).get()).data();if(!d||d.uid===me)return alert('Code nahi mila');await mine().update({contacts:FV.arrayUnion(d.uid)});watch(d.uid);callView='pick';list()}catch(e){fail(e)}};
+const g=$('#cg');if(g)g.onclick=async()=>{try{const d=(await db.collection('codes').doc($('#cd').value.trim().toUpperCase()).get()).data();if(!d||d.uid===me)return alert('Code not found');await mine().update({contacts:FV.arrayUnion(d.uid)});watch(d.uid);callView='pick';list()}catch(e){fail(e)}};
 };
 const HEAD={account:'Account',chats:'Chats and look',notifications:'Alerts',help:'Support'};
 const baseSettings=settings;
@@ -536,7 +548,7 @@ page=function(k){lastPage(k);const m=$('main');if(!m)return;
 const link=(to,i,t,s)=>'<button class="set" data-go="'+to+'">'+ic(i)+'<span class="gr"><b>'+t+'</b><small>'+s+'</small></span></button>';
 const sw=(key,t)=>'<label class="set"><span class="gr"><b>'+t+'</b></span><input type="checkbox" data-pp="'+key+'" '+(my[key]?'checked':'')+'></label>';
 let add='';
-if(k==='privacy'){add='<h3>Sab se chhupayein</h3>'+sw('dpNone','Profile photo (DP)')+sw('aboutNone','About line')+sw('codeNone','Mera code')+'<h3>Kisi khaas shakhs se</h3>'+(contacts().map(([i,u])=>link('who:'+i,'user',esc(u.name),'DP, code, about, last seen, calls')).join('')||'<small>Pehle contact add karein</small>')}
+if(k==='privacy'){add='<h3>Hide from everyone</h3>'+sw('dpNone','Profile photo (DP)')+sw('aboutNone','About line')+sw('codeNone','My code')+'<h3>Hide from a specific person</h3>'+(contacts().map(([i,u])=>link('who:'+i,'user',esc(u.name),'DP, code, about, last seen, calls')).join('')||'<small>Add a contact first</small>')}
 else if(k==='account')add=link('profile','user','Edit profile','Name, photo, about')+link('privacy','lock','Privacy','Choose who sees what');
 else if(k==='chats')add=link('appearance','art','Wallpaper and text size','Change the chat look')+link('lists','list','Lists','Group your contacts')+link('broadcasts','cast','Broadcast','Message many people');
 else if(k==='notifications')add=link('tones','bell','Ringtones','Call and message tones');
@@ -547,21 +559,26 @@ m.querySelectorAll('[data-pp]').forEach(c=>c.onchange=()=>{my[c.dataset.pp]=c.ch
 m.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const g=b.dataset.go;if(g==='clear'){if(confirm('Delete all call history?'))localStorage.removeItem('calls'+me);return}if(g.startsWith('who:'))return who(g.slice(4));page(g)});
 };
 function who(i){topBar(esc(users[i]?.name||'User'),()=>page('privacy'));const m=$('main');
-const R=[['hideDp','Meri DP chhupayein'],['hideCode','Mera code chhupayein'],['hideAbout','Mera about chhupayein'],['hideSeen','Online / last seen chhupayein'],['noCall','Is ki calls band karein']];
+const R=[['hideDp','Hide my photo'],['hideCode','Hide my code'],['hideAbout','Hide my about'],['hideSeen','Hide online and last seen'],['noCall','Block calls from this person']];
 m.innerHTML=R.map(([key,t])=>'<label class="set"><span class="gr"><b>'+t+'</b></span><input type="checkbox" data-pp="'+key+'" '+((my[key]||[]).includes(i)?'checked':'')+'></label>').join('');
 m.querySelectorAll('[data-pp]').forEach(c=>c.onchange=()=>{const k=c.dataset.pp,old=my[k]||[];my[k]=c.checked?[...old,i]:old.filter(x=>x!==i);mine().update({[k]:my[k]}).catch(fail)})}
 </script>
 <script>
 const CATS={'😀':[[0x1F600,0x1F64F],[0x1F910,0x1F92F],[0x1F970,0x1F97A]],'👍':[[0x1F440,0x1F4AA],[0x1F90C,0x1F91F],[0x1F930,0x1F93E],[0x1F9B0,0x1F9DF]],'🐶':[[0x1F400,0x1F43F],[0x1F980,0x1F9AF],[0x1F330,0x1F344]],'🍔':[[0x1F345,0x1F37F],[0x1F950,0x1F96F],[0x1F9C0,0x1F9CB]],'⚽':[[0x1F380,0x1F3CF],[0x26BD,0x26BE],[0x1F938,0x1F94F]],'🚗':[[0x1F680,0x1F6FC],[0x1F300,0x1F320],[0x1F3D0,0x1F3F0]],'💡':[[0x1F4AB,0x1F4FF],[0x1F500,0x1F53D],[0x1F9E0,0x1F9FF]],'❤️':[[0x1F493,0x1F49F],[0x2648,0x2653],[0x1F7E0,0x1F7EB],[0x2705,0x2757]]};
-const emos=c=>{const a=c==='❤️'?['❤️']:[];for(const [x,y] of CATS[c])for(let i=x;i<=y;i++){const s=String.fromCodePoint(i);if(/\p{Emoji_Presentation}/u.test(s))a.push(s)}return a};
+const TABS=['smile','hand','paw','food','ball','car','bulb','heart'];
+const cx=Object.assign(document.createElement('canvas'),{width:24,height:24}).getContext('2d',{willReadFrequently:true});
+const glyph=s=>{cx.clearRect(0,0,24,24);cx.font='18px sans-serif';cx.textBaseline='top';cx.fillText(s,0,0);return cx.canvas.toDataURL()};
+// Skip emojis this phone cannot draw (they show as empty boxes)
+const drawable=s=>glyph(s)!==glyph('\u{10FFFF}')&&glyph(s)!==glyph('');
+const emos=c=>{const a=c==='❤️'?['❤️']:[];for(const [x,y] of CATS[c])for(let i=x;i<=y;i++){const s=String.fromCodePoint(i);if(/\p{Emoji_Presentation}/u.test(s)&&drawable(s))a.push(s)}return a};
 function emoji(v){const p=v.querySelector('.emo'),tx=v.querySelector('#tx');v.append(p);
-p.innerHTML='<div class="etabs">'+Object.keys(CATS).map(c=>'<button type="button" data-c="'+c+'">'+c+'</button>').join('')+'</div><div class="egrid"></div>';
-const g=p.querySelector('.egrid'),show=c=>{g.innerHTML=emos(c).map(e=>'<button type="button">'+e+'</button>').join('');g.scrollTop=0};show('😀');
+p.innerHTML='<div class="etabs">'+Object.keys(CATS).map((c,i)=>'<button type="button" data-c="'+c+'" aria-label="Emoji group '+(i+1)+'">'+ic(TABS[i])+'</button>').join('')+'</div><div class="egrid"></div>';
+const g=p.querySelector('.egrid'),show=c=>{p.querySelectorAll('[data-c]').forEach(b=>b.classList.toggle('on',b.dataset.c===c));g.innerHTML=emos(c).map(e=>'<button type="button">'+e+'</button>').join('');g.scrollTop=0};show('😀');
 p.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.c)show(b.dataset.c);else{tx.value+=b.textContent;tx.oninput()}};
 v.querySelector('#em').onclick=()=>{p.hidden=!p.hidden;if(!p.hidden)tx.blur()};tx.onfocus=()=>p.hidden=true}
 const full=html=>{const d=document.createElement('div');d.className='full';d.innerHTML=html;app.append(d);return d};
 function editPhoto(input,send){input.onchange=()=>{const f=input.files[0];input.value='';if(!f)return;const img=new Image();img.onload=()=>{
-const d=full('<div class="bar"><button data-a="x">✕</button><button data-a="rot">⟳ Rotate</button><button data-a="pen">✏️ Draw</button><button data-a="txt">Aa Text</button><button data-a="undo">↶</button></div><canvas></canvas><div class="bar"><input type="text" placeholder="Add a caption..." maxlength="500"><button data-a="once">① Once</button><button data-a="send" class="on">➤</button></div>');
+const d=full('<div class="bar"><button data-a="x" aria-label="Close">'+ic('x')+'</button><button data-a="rot">'+ic('rot')+' Rotate</button><button data-a="pen">'+ic('pen')+' Draw</button><button data-a="txt">Aa Text</button><button data-a="undo" aria-label="Undo">'+ic('undo')+'</button></div><canvas></canvas><div class="bar"><input type="text" placeholder="Add a caption..." maxlength="500"><button data-a="once">'+ic('once')+' Once</button><button data-a="send" class="on" aria-label="Send">'+ic('send')+'</button></div>');
 const c=d.querySelector('canvas'),x=c.getContext('2d'),r=Math.min(1,900/Math.max(img.width,img.height));c.width=img.width*r;c.height=img.height*r;x.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);
 let pen=false,down=false,once=false;const hist=[],keep=()=>{hist.push([c.width,c.height,x.getImageData(0,0,c.width,c.height)]);if(hist.length>8)hist.shift()};
 const pt=e=>{const b=c.getBoundingClientRect();return[(e.clientX-b.left)*c.width/b.width,(e.clientY-b.top)*c.height/b.height]};
@@ -571,13 +588,13 @@ d.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.datase
 if(a==='x')d.remove();if(a==='pen'){pen=!pen;b.classList.toggle('on',pen)}if(a==='once'){once=!once;b.classList.toggle('on',once)}
 if(a==='undo'&&hist.length){const [w,h,data]=hist.pop();c.width=w;c.height=h;x.putImageData(data,0,0)}
 if(a==='rot'){keep();const t=document.createElement('canvas');t.width=c.height;t.height=c.width;const y=t.getContext('2d');y.translate(t.width,0);y.rotate(Math.PI/2);y.drawImage(c,0,0);c.width=t.width;c.height=t.height;x.drawImage(t,0,0)}
-if(a==='txt'){const s=prompt('Photo par kya likhna hai?');if(s){keep();x.font='bold '+c.width/12+'px sans-serif';x.textAlign='center';x.lineWidth=c.width/150;x.strokeStyle='#000';x.fillStyle='#fff';x.strokeText(s,c.width/2,c.height/2);x.fillText(s,c.width/2,c.height/2)}}
+if(a==='txt'){const s=prompt('What do you want to write on the photo?');if(s){keep();x.font='bold '+c.width/12+'px sans-serif';x.textAlign='center';x.lineWidth=c.width/150;x.strokeStyle='#000';x.fillStyle='#fff';x.strokeText(s,c.width/2,c.height/2);x.fillText(s,c.width/2,c.height/2)}}
 if(a==='send'){const k=Math.min(1,700/Math.max(c.width,c.height)),o=document.createElement('canvas');o.width=c.width*k;o.height=c.height*k;o.getContext('2d').drawImage(c,0,0,o.width,o.height);
 const data=o.toDataURL('image/jpeg',.7),cap=d.querySelector('input').value.trim();send(once?{img:data,once:true}:{img:data,text:cap});d.remove()}}};
 img.src=URL.createObjectURL(f)}}
 const seenOnce=id=>localStorage['z_once_'+id];
-function viewOnce(m){if(!window.ZappioNative||!ZappioNative.secure)return alert('View once photo sirf nayi Zappio app mein khulti hai');
-ZappioNative.secure(true);localStorage['z_once_'+m.id]=1;const d=full('<img src="'+pic(m.img)+'" alt=""><div class="bar"><button>Close (dobara nahi khulegi)</button></div>');
+function viewOnce(m){if(!window.ZappioNative||!ZappioNative.secure)return alert('View once photos open only in the new Zappio app');
+ZappioNative.secure(true);localStorage['z_once_'+m.id]=1;const d=full('<img src="'+pic(m.img)+'" alt=""><div class="bar"><button>Close (cannot be opened again)</button></div>');
 const end=()=>{if(!d.isConnected)return;d.remove();setTimeout(()=>ZappioNative.secure(false),300);db.collection('messages').doc(m.id).update({img:''}).catch(()=>{});thread();document.removeEventListener('visibilitychange',end)};
 d.querySelector('button').onclick=end;document.addEventListener('visibilitychange',end)}
 document.addEventListener('click',e=>{const i=e.target.closest('.msgs img[alt=Photo]');if(!i)return;e.stopPropagation();const d=full('<img src="'+i.src+'" alt=""><div class="bar"><button>Close</button></div>');d.querySelector('button').onclick=()=>d.remove()},true);
@@ -585,24 +602,36 @@ const baseThread=thread;
 thread=function(){baseThread();const box=$('.msgs');if(!box||!open)return;const cut=+pref('cleared_'+open,'0');
 box.querySelectorAll('[data-m]').forEach(el=>{const m=msgs.find(x=>x.id===el.dataset.m);if(!m)return;if(m.time<=cut)return el.remove();const t=el.querySelector('.time');
 if(m.once){el.querySelector('img[alt=Photo]')?.remove();const b=document.createElement('button');b.type='button';const gone=!m.img||seenOnce(m.id);
-b.textContent=m.from===me?'① View once photo':gone?'① Opened':'① Photo - tap to view';t.before(b);b.onclick=e=>{e.stopPropagation();if(m.from!==me&&!gone)viewOnce(m)}}
-else if(m.img&&m.text){const s=document.createElement('div');s.textContent=m.text;t.before(s)}});
+b.innerHTML=ic('once')+(m.from===me?' View once photo':gone?' Opened':' Photo - tap to view');t.before(b);b.onclick=e=>{e.stopPropagation();if(m.from!==me&&!gone)viewOnce(m)}}
+else if(m.text&&m.text.length<=16&&/^(\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0f|\s)+$/u.test(m.text))el.classList.add('jumbo');
+else if(/^(Location:|\u{1F4CD}) /u.test(m.text||'')){const a=el.querySelector('a');if(a){a.previousSibling?.remove();a.insertAdjacentHTML('afterbegin',ic('pin')+' ')}}
+if(m.img&&m.text&&!m.once){const s=document.createElement('div');s.textContent=m.text;t.before(s)}});
 box.querySelectorAll('.day').forEach(s=>{if(!s.nextElementSibling||s.nextElementSibling.classList.contains('day'))s.remove()})};
 const WP=['','#efeae2','#dbeafe','#fce7f3','#dcfce7','#0b1b2b','#1a1025'];
 const baseChat=chat;
 chat=function(id){baseChat(id);const q=s=>app.querySelector('.chat '+s),v=q('.msgs')?.parentElement;if(!v)return;emoji(v);
 const wall=()=>{const w=pref('wp_'+id,'');q('.msgs').style.backgroundColor=w};wall();
 const menu=q('#menu');if(!menu)return;
-const items={view:'View contact',search:'Search',wall:'Wallpaper badlein',media:'Media',exp:'Export chat',clear:'Clear chat',rep:'Report'};
+const items={view:'View contact',search:'Search',wall:'Change wallpaper',media:'Media',exp:'Export chat',clear:'Clear chat',rep:'Report'};
 Object.entries(items).forEach(([k,t])=>menu.insertAdjacentHTML('beforeend','<button data-x="'+k+'">'+t+'</button>'));
 menu.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{menu.hidden=true;const k=b.dataset.x,list_=msgs.filter(m=>inChat(m,id)&&m.time>+pref('cleared_'+id,'0'));
 if(k==='view')details(id);
-if(k==='search'){const s=prompt('Chat mein kya dhoondna hai?');if(s===null)return;thread();if(s)app.querySelectorAll('.chat [data-m]').forEach(el=>{if(!el.textContent.toLowerCase().includes(s.toLowerCase()))el.hidden=true})}
+if(k==='search'){const s=prompt('Search in this chat');if(s===null)return;thread();if(s)app.querySelectorAll('.chat [data-m]').forEach(el=>{if(!el.textContent.toLowerCase().includes(s.toLowerCase()))el.hidden=true})}
 if(k==='wall'){localStorage['z_wp_'+id]=WP[(WP.indexOf(pref('wp_'+id,''))+1)%WP.length];wall()}
 if(k==='media'){const p=list_.filter(m=>pic(m.img)&&!m.once);const d=full('<div style="overflow:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;max-height:80vh">'+p.map(m=>'<img alt="" src="'+pic(m.img)+'">').join('')+'</div><p>'+p.length+' photos</p><button>Close</button>');d.querySelector('button').onclick=()=>d.remove()}
-if(k==='exp'){const txt=list_.map(m=>fmt(m.time)+' | '+(m.from===me?my.name:info(id).name)+': '+(m.text||(m.aud?'[voice]':'[photo]'))).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download='chat.txt';if(window.ZappioNative)navigator.clipboard.writeText(txt).then(()=>alert('Chat copy ho gayi, kahin bhi paste karein'));else a.click()}
-if(k==='clear'&&confirm('Sirf aap ke phone se chat saaf hogi. Clear karein?')){localStorage['z_cleared_'+id]=Date.now();thread()}
-if(k==='rep'){const r=prompt('Report ki wajah likhein');if(r)db.collection('reports').add({from:me,about:id,reason:r.slice(0,500),at:FV.serverTimestamp()}).then(()=>alert('Report bhej di')).catch(fail)}});
+if(k==='exp'){const txt=list_.map(m=>fmt(m.time)+' | '+(m.from===me?my.name:info(id).name)+': '+(m.text||(m.aud?'[voice]':'[photo]'))).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download='chat.txt';if(window.ZappioNative)navigator.clipboard.writeText(txt).then(()=>alert('Chat copied. You can paste it anywhere.'));else a.click()}
+if(k==='clear'&&confirm('This clears the chat only on your phone. Continue?')){localStorage['z_cleared_'+id]=Date.now();thread()}
+if(k==='rep'){const r=prompt('Why are you reporting this user?');if(r)db.collection('reports').add({from:me,about:id,reason:r.slice(0,500),at:FV.serverTimestamp()}).then(()=>alert('Report sent')).catch(fail)}});
 thread()};
+</script>
+<script>
+// Show an Update button when a newer APK exists
+const REPO='earnpeak1/Zappio';
+if(window.ZappioNative)fetch('https://api.github.com/repos/'+REPO+'/releases/latest').then(r=>r.json()).then(r=>{
+const latest=+String(r.tag_name||'').slice(1),have=ZappioNative.version?ZappioNative.version():0;if(!(latest>have))return;
+const a=document.createElement('a');a.href='https://github.com/'+REPO+'/releases/latest/download/Zappio.apk';
+a.textContent='New update available - tap here';
+a.style.cssText='position:fixed;left:12px;right:12px;bottom:84px;z-index:50;padding:14px;border-radius:14px;background:#1fa855;color:#fff;text-align:center;font-weight:700;text-decoration:none';
+document.body.append(a)}).catch(()=>{});
 </script>
 </body></html>
