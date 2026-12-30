@@ -289,7 +289,7 @@ app.querySelectorAll('[data-k]').forEach(c=>c.onchange=()=>{my[c.dataset.k]=c.ch
 (my.blocked||[]).forEach(i=>on('u'+i,()=>mine().update({blocked:FV.arrayRemove(i)}).then(()=>{my.blocked=my.blocked.filter(x=>x!==i);page('privacy')}).catch(fail)));
 on('ve',()=>u.sendEmailVerification().then(()=>alert('Email sent')).catch(fail));
 on('rp',()=>auth.sendPasswordResetEmail(u.email).then(()=>alert('Email sent')).catch(fail));
-on('out',()=>mine().update({away:true}).finally(()=>auth.signOut()));
+on('out',()=>Promise.allSettled([mine().update({away:true}),db.collection('tokens').doc(me).delete()]).then(()=>auth.signOut()));
 on('nt',()=>window.Notification&&Notification.requestPermission().then(()=>page('notifications')));
 on('ex',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([msgs.map(m=>`${fmt(m.time)} | ${users[m.from]?.name||'User'}: ${m.text||'[photo]'}`).join('\n')],{type:'text/plain'}));a.download='zappio-chats.txt';a.click()});
 on('bs',()=>{const ids=[...app.querySelectorAll('main input:checked')].map(c=>c.value),text=$('#bt').value.trim();if(!ids.length||!text)return alert('Pick people and write a message');Promise.all(ids.map(id=>db.collection('messages').add({p:[me,id],from:me,to:id,text,img:'',st:0,at:FV.serverTimestamp()}))).then(()=>{alert('Broadcast sent');shell()}).catch(()=>alert('Some messages were not sent'))})}
@@ -340,7 +340,7 @@ async function sdp(d){const c=pc;await c.setLocalDescription(d);await new Promis
 async function call(id,v){if(pc||callUI)return;const ref=db.collection('calls').doc(id),name=users[id].name;
 callScreen(id,v,'Calling...',ref,controls(v));const ui=callUI;
 try{await setup(v,ref);const offer=await sdp(await pc.createOffer());if(callUI!==ui)return;
-await ref.set({from:me,video:v,offer,at:FV.serverTimestamp()});if(callUI!==ui)return ref.delete();log(name,v,'Outgoing');
+await ref.set({from:me,video:v,offer,at:FV.serverTimestamp()});if(callUI!==ui)return ref.delete();log(name,v,'Outgoing');notify({call:id});
 ringTimeout=setTimeout(()=>{if(callUI===ui){hang(ref);alert('No answer')}},60000);
 callUnsub=ref.onSnapshot(d=>{if(!d.exists)return hang();const x=d.data();if(x.from!==me)return;
 if(x.answer){clearTimeout(ringTimeout);if(!ui._ans){ui._ans=true;callState('Connecting...');pc.setRemoteDescription(JSON.parse(x.answer)).catch(e=>{hang(ref);fail(e)})}}
@@ -356,11 +356,22 @@ ringTimeout=setTimeout(()=>{if(callUI===ui)hang()},60000);
 ui.querySelector('#acc').onclick=async()=>{clearTimeout(ringTimeout);ui.querySelector('.cbar').innerHTML=controls(c.video);ui.querySelector('#end').onclick=()=>hang(ref);callState('Connecting...');ui.querySelector('#rv').play().catch(()=>{});
 try{await setup(c.video,ref);await pc.setRemoteDescription(JSON.parse(c.offer));const answer=await sdp(await pc.createAnswer());if(callUI===ui)await ref.update({answer})}catch(e){if(callUI===ui){hang(ref);callFail(e)}}}}
 
-function start(){let first=true;watch(me);
+// ===== PUSH NOTIFICATIONS =====
+// Vercel deploy ke baad apna link yahan likhein, e.g. https://zappio-push.vercel.app/api/notify
+const NOTIFY_URL='https://zappio-push.vercel.app/api/notify';
+const notified=new Set();
+function notify(body){if(!NOTIFY_URL||!auth.currentUser)return;
+auth.currentUser.getIdToken().then(t=>fetch(NOTIFY_URL,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify(body)})).catch(()=>{})}
+function pushInit(tries=0){if(!window.ZappioNative||!me)return;const t=ZappioNative.getToken();
+if(t)db.collection('tokens').doc(me).set({t,at:FV.serverTimestamp()}).catch(()=>{});
+else if(tries<10)setTimeout(()=>pushInit(tries+1),2000)}
+
+function start(){let first=true;watch(me);pushInit();
 unsub=[db.collection('messages').where('p','array-contains',me).onSnapshot({includeMetadataChanges:true},q=>{
 const read=new Set(msgs.filter(m=>m.read).map(m=>m.id));
 msgs=q.docs.map(d=>{const x=d.data();return{...x,id:d.id,time:ms(x.at),pending:d.metadata.hasPendingWrites,read:read.has(d.id)||x.st===2}}).sort((a,b)=>a.time-b.time);
 if(!first&&window.Notification&&Notification.permission==='granted'&&document.hidden&&msgs.some(m=>m.to===me&&m.st===0))try{new Notification('Zappio: new message')}catch(e){}
+msgs.forEach(m=>{if(m.from===me&&!m.pending&&Date.now()-m.time<60000&&!notified.has(m.id)){notified.add(m.id);notify({msg:m.id})}});
 first=false;mark();thread();list()},fail),
 db.collection('groups').where('members','array-contains',me).onSnapshot(q=>{G={};q.forEach(d=>G[d.id]=d.data());mark();list();if(open){head();thread()}refresh()},fail),
 db.collection('calls').doc(me).onSnapshot(incoming,fail)]}
