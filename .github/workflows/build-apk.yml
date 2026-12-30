@@ -1,5 +1,7 @@
 name: Build Zappio APK
 on: workflow_dispatch
+permissions:
+  contents: write
 
 jobs:
   apk:
@@ -50,9 +52,19 @@ jobs:
                   applicationId 'com.zappio.app'
                   minSdk 24
                   targetSdk 34
-                  versionCode 6
-                  versionName '1.3'
+                  versionCode 100 + ${{ github.run_number }}
+                  versionName '1.${{ github.run_number }}'
               }
+              signingConfigs {
+                  zap {
+                      storeFile rootProject.file('zappio.p12')
+                      storePassword System.getenv('KS_PASS')
+                      keyAlias 'zappio'
+                      keyPassword System.getenv('KS_PASS')
+                  }
+              }
+              buildTypes { release { signingConfig signingConfigs.zap } }
+              lint { checkReleaseBuilds false }
           }
           EOF
 
@@ -203,6 +215,7 @@ jobs:
                                       o.write(android.util.Base64.decode(data, android.util.Base64.DEFAULT));
                                   }
                                   uri = u.toString();
+                                  try { grantUriPermission("com.android.systemui", u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception e) { }
                               }
                               NotificationManager nm = getSystemService(NotificationManager.class);
                               nm.deleteNotificationChannel(p.getString("ch_" + kind, kind));
@@ -219,6 +232,11 @@ jobs:
                               if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
                               else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
                           });
+                      }
+
+                      @JavascriptInterface
+                      public int version() {
+                          return 100 + ${{ github.run_number }};
                       }
 
                       @JavascriptInterface
@@ -386,8 +404,8 @@ jobs:
                   PendingIntent open = PendingIntent.getActivity(this, 0,
                           new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
                   Notification n = b.setSmallIcon(android.R.drawable.stat_sys_phone_call)
-                          .setContentTitle("Zappio call chal rahi hai")
-                          .setContentText("Wapas jane ke liye tap karein")
+                          .setContentTitle("Zappio call in progress")
+                          .setContentText("Tap to return")
                           .setContentIntent(open)
                           .setOngoing(true)
                           .build();
@@ -628,15 +646,29 @@ jobs:
           </vector>
           EOF
 
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          test -n "$KS_B64" || { echo "KEYSTORE_B64 secret missing"; exit 1; }
+          echo "$KS_B64" | base64 -d > android/zappio.p12
+
       - name: Build APK
-        run: cd android && gradle assembleDebug --no-daemon
+        env:
+          KS_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: cd android && gradle assembleRelease --no-daemon
 
       - name: Collect files
         run: |
           mkdir out
-          cp android/app/build/outputs/apk/debug/app-debug.apk out/Zappio.apk
+          cp android/app/build/outputs/apk/release/app-release.apk out/Zappio.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: Zappio-APK
           path: out/
+
+      - name: Release (for the in-app update button)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$((100 + GITHUB_RUN_NUMBER))" out/Zappio.apk --title "Zappio $((100 + GITHUB_RUN_NUMBER))" --notes "Update" --latest
