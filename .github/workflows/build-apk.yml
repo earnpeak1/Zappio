@@ -50,8 +50,8 @@ jobs:
                   applicationId 'com.zappio.app'
                   minSdk 24
                   targetSdk 34
-                  versionCode 3
-                  versionName '1.2'
+                  versionCode 4
+                  versionName '1.3'
               }
           }
           EOF
@@ -60,6 +60,8 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.CAMERA"/>
+            <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+            <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
             <uses-permission android:name="android.permission.RECORD_AUDIO"/>
             <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -81,6 +83,8 @@ jobs:
                   <category android:name="android.intent.category.LAUNCHER"/>
                 </intent-filter>
               </activity>
+              <activity android:name=".IncomingActivity" android:exported="false" android:showWhenLocked="true" android:turnScreenOn="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.Material.NoActionBar"/>
+              <receiver android:name=".DeclineReceiver" android:exported="false"/>
               <service android:name=".CallService" android:exported="false"
                 android:foregroundServiceType="microphone|camera"/>
               <service android:name=".PushService" android:exported="false">
@@ -151,6 +155,11 @@ jobs:
                   });
 
                   web.setWebChromeClient(new WebChromeClient() {
+              @Override
+              public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
+                  cb.invoke(origin, origin.contains("earnpeak1.github.io"), false);
+              }
+
                       @Override
                       public void onPermissionRequest(PermissionRequest r) {
                           if ("earnpeak1.github.io".equals(r.getOrigin().getHost())) r.grant(r.getResources());
@@ -172,8 +181,8 @@ jobs:
                   });
 
                   requestPermissions(Build.VERSION.SDK_INT >= 33
-                          ? new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}
-                          : new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, 2);
+                          ? new String[]{Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}
+                          : new String[]{Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.RECORD_AUDIO}, 2);
                   web.addJavascriptInterface(new Object() {
                       @JavascriptInterface
                       public String getToken() {
@@ -183,7 +192,29 @@ jobs:
                   FirebaseMessaging.getInstance().getToken().addOnSuccessListener(t ->
                           getSharedPreferences("push", MODE_PRIVATE).edit().putString("token", t).apply());
                   web.loadUrl(HOME);
+                  answer(getIntent());
                   handler.post(watch);
+              }
+
+          
+              @Override
+              protected void onNewIntent(Intent i) {
+                  super.onNewIntent(i);
+                  answer(i);
+              }
+          
+              private void answer(Intent i) {
+                  if (!i.getBooleanExtra("accept", false)) return;
+                  i.removeExtra("accept");
+                  if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true);
+                  getSystemService(NotificationManager.class).cancel(3);
+                  tryAccept(60);
+              }
+          
+              private void tryAccept(int left) {
+                  web.evaluateJavascript("(function(){var b=document.getElementById('acc');if(!b)return 0;b.click();return 1})()", r -> {
+                      if (!"1".equals(r) && left > 0 && !isDestroyed()) handler.postDelayed(() -> tryAccept(left - 1), 1000);
+                  });
               }
 
               private void update(boolean call, boolean video) {
@@ -243,8 +274,7 @@ jobs:
                   super.onResume();
                   visible = true;
                   NotificationManager nm = getSystemService(NotificationManager.class);
-                  nm.cancel(2);
-                  nm.cancel(3);
+                  nm.cancelAll();
                   // Retry the service if the call started while the app was in background
                   if (inCall) {
                       inCall = false;
@@ -349,29 +379,49 @@ jobs:
 
           cat > app/src/main/java/com/zappio/app/PushService.java <<'EOF'
           package com.zappio.app;
-
+          
           import android.app.*;
           import android.content.Intent;
-          import android.graphics.BitmapFactory;
+          import android.graphics.*;
           import android.media.AudioAttributes;
           import android.media.RingtoneManager;
           import android.os.Build;
           import com.google.firebase.messaging.FirebaseMessagingService;
           import com.google.firebase.messaging.RemoteMessage;
-
+          import java.net.URL;
+          import java.net.URLConnection;
+          import java.util.Map;
+          
           public class PushService extends FirebaseMessagingService {
+              static Bitmap photo(String url) {
+                  try {
+                      URLConnection c = new URL(url).openConnection();
+                      c.setConnectTimeout(4000);
+                      c.setReadTimeout(4000);
+                      Bitmap src = BitmapFactory.decodeStream(c.getInputStream());
+                      int s = Math.min(src.getWidth(), src.getHeight());
+                      Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+                      Canvas cv = new Canvas(out);
+                      Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                      p.setShader(new BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+                      cv.drawCircle(s / 2f, s / 2f, s / 2f, p);
+                      return out;
+                  } catch (Exception e) { return null; }
+              }
+          
               @Override
               public void onNewToken(String token) {
                   getSharedPreferences("push", MODE_PRIVATE).edit().putString("token", token).apply();
               }
-
+          
               @Override
               public void onMessageReceived(RemoteMessage msg) {
                   if (MainActivity.visible) return;
-                  String type = msg.getData().get("type");
-                  boolean call = "audio".equals(type) || "video".equals(type);
-                  String text = !call ? "Naya message"
-                          : "video".equals(type) ? "Incoming video call" : "Incoming voice call";
+                  Map<String, String> d = msg.getData();
+                  boolean call = !"message".equals(d.get("type"));
+                  String name = d.containsKey("title") ? d.get("title") : "Zappio";
+                  String text = !call ? d.get("body")
+                          : "video".equals(d.get("type")) ? "Incoming video call" : "Incoming voice call";
                   String channel = call ? "ring" : "msg";
                   NotificationManager nm = getSystemService(NotificationManager.class);
                   Notification.Builder b;
@@ -380,33 +430,149 @@ jobs:
                               NotificationManager.IMPORTANCE_HIGH);
                       if (call) {
                           c.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-                                  new AudioAttributes.Builder()
-                                          .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
+                                  new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
                           c.enableVibration(true);
                       }
                       nm.createNotificationChannel(c);
                       b = new Notification.Builder(this, channel);
                   } else {
-                      b = new Notification.Builder(this)
-                              .setPriority(Notification.PRIORITY_MAX)
+                      b = new Notification.Builder(this).setPriority(Notification.PRIORITY_MAX)
                               .setDefaults(Notification.DEFAULT_ALL);
                   }
-                  PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
-                          PendingIntent.FLAG_IMMUTABLE);
-                  b.setSmallIcon(R.drawable.ic_notify)
-                          .setLargeIcon(BitmapFactory.decodeResource(getResources(), R.drawable.ic_app))
-                          .setColor(0xFF078A39)
-                          .setContentTitle("Zappio")
-                          .setContentText(text)
-                          .setContentIntent(open)
-                          .setAutoCancel(true);
-                  if (call) {
-                      b.setCategory(Notification.CATEGORY_CALL).setFullScreenIntent(open, true);
-                      if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(45000);
+                  Bitmap dp = photo(d.get("dp"));
+                  if (dp == null) dp = BitmapFactory.decodeResource(getResources(), R.drawable.ic_app);
+                  int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+                  PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), flags);
+                  b.setSmallIcon(R.drawable.ic_notify).setLargeIcon(dp).setColor(0xFF078A39)
+                          .setContentTitle(name).setContentText(text).setContentIntent(open).setAutoCancel(true);
+                  if (!call) {
+                      b.setStyle(new Notification.BigTextStyle().bigText(text));
+                      nm.notify(name, 2, b.build());
+                      return;
                   }
+                  Intent full = new Intent(this, IncomingActivity.class)
+                          .putExtra("name", name).putExtra("text", text).putExtra("dp", d.get("dp"))
+                          .putExtra("id", d.get("id")).putExtra("k", d.get("k"));
+                  PendingIntent screen = PendingIntent.getActivity(this, 1, full, flags);
+                  PendingIntent accept = PendingIntent.getActivity(this, 2,
+                          new Intent(this, MainActivity.class).putExtra("accept", true), flags);
+                  PendingIntent decline = PendingIntent.getBroadcast(this, 3,
+                          new Intent(this, DeclineReceiver.class).putExtra("id", d.get("id")).putExtra("k", d.get("k")), flags);
+                  b.setCategory(Notification.CATEGORY_CALL).setContentIntent(screen).setFullScreenIntent(screen, true)
+                          .addAction(new Notification.Action.Builder(null, "Decline", decline).build())
+                          .addAction(new Notification.Action.Builder(null, "Accept", accept).build());
+                  if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(45000);
                   Notification n = b.build();
-                  if (call) n.flags |= Notification.FLAG_INSISTENT;
-                  nm.notify(call ? 3 : 2, n);
+                  n.flags |= Notification.FLAG_INSISTENT;
+                  nm.notify(3, n);
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/zappio/app/IncomingActivity.java <<'EOF'
+          package com.zappio.app;
+          
+          import android.app.Activity;
+          import android.app.NotificationManager;
+          import android.content.Intent;
+          import android.graphics.Bitmap;
+          import android.os.Bundle;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.view.Gravity;
+          import android.widget.*;
+          
+          public class IncomingActivity extends Activity {
+              private TextView text(String s, int size) {
+                  TextView t = new TextView(this);
+                  t.setText(s);
+                  t.setTextSize(size);
+                  t.setTextColor(0xFFFFFFFF);
+                  t.setGravity(Gravity.CENTER);
+                  t.setPadding(0, 24, 0, 0);
+                  return t;
+              }
+          
+              private Button button(String s, int color) {
+                  Button b = new Button(this);
+                  b.setText(s);
+                  b.setTextColor(0xFFFFFFFF);
+                  b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));
+                  return b;
+              }
+          
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  Intent in = getIntent();
+                  LinearLayout box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setGravity(Gravity.CENTER);
+                  box.setBackgroundColor(0xFF06140B);
+                  box.setPadding(48, 48, 48, 48);
+                  ImageView img = new ImageView(this);
+                  img.setImageResource(R.drawable.ic_app);
+                  box.addView(img, 360, 360);
+                  box.addView(text(in.getStringExtra("name"), 30));
+                  box.addView(text(in.getStringExtra("text"), 16));
+                  LinearLayout row = new LinearLayout(this);
+                  row.setPadding(0, 160, 0, 0);
+                  Button no = button("Decline", 0xFFE53935), yes = button("Accept", 0xFF078A39);
+                  row.addView(no, new LinearLayout.LayoutParams(0, 180, 1));
+                  row.addView(yes, new LinearLayout.LayoutParams(0, 180, 1));
+                  box.addView(row);
+                  setContentView(box);
+                  yes.setOnClickListener(v -> {
+                      startActivity(new Intent(this, MainActivity.class).putExtra("accept", true)
+                              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                      finish();
+                  });
+                  no.setOnClickListener(v -> {
+                      sendBroadcast(new Intent(this, DeclineReceiver.class)
+                              .putExtra("id", in.getStringExtra("id")).putExtra("k", in.getStringExtra("k")));
+                      finish();
+                  });
+                  new Thread(() -> {
+                      Bitmap dp = PushService.photo(in.getStringExtra("dp"));
+                      if (dp != null) runOnUiThread(() -> img.setImageBitmap(dp));
+                  }).start();
+                  new Handler(Looper.getMainLooper()).postDelayed(this::finish, 45000);
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/zappio/app/DeclineReceiver.java <<'EOF'
+          package com.zappio.app;
+          
+          import android.app.NotificationManager;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import org.json.JSONObject;
+          
+          public class DeclineReceiver extends BroadcastReceiver {
+              @Override
+              public void onReceive(Context context, Intent in) {
+                  context.getSystemService(NotificationManager.class).cancel(3);
+                  PendingResult pending = goAsync();
+                  new Thread(() -> {
+                      try {
+                          HttpURLConnection c = (HttpURLConnection)
+                                  new URL("https://zappio-push.vercel.app/api/notify").openConnection();
+                          c.setConnectTimeout(5000);
+                          c.setReadTimeout(5000);
+                          c.setRequestMethod("POST");
+                          c.setDoOutput(true);
+                          c.setRequestProperty("Content-Type", "application/json");
+                          String body = new JSONObject().put("decline", in.getStringExtra("id"))
+                                  .put("k", in.getStringExtra("k")).toString();
+                          c.getOutputStream().write(body.getBytes("UTF-8"));
+                          c.getResponseCode();
+                      } catch (Exception e) { }
+                      pending.finish();
+                  }).start();
               }
           }
           EOF
@@ -431,4 +597,3 @@ jobs:
         with:
           name: Zappio-APK
           path: out/
-          
