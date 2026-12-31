@@ -97,6 +97,7 @@ jobs:
               </activity>
               <activity android:name=".IncomingActivity" android:exported="false" android:showWhenLocked="true" android:turnScreenOn="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.Material.NoActionBar"/>
               <receiver android:name=".DeclineReceiver" android:exported="false"/>
+              <receiver android:name=".ActionReceiver" android:exported="false"/>
               <service android:name=".CallService" android:exported="false"
                 android:foregroundServiceType="microphone|camera"/>
               <service android:name=".PushService" android:exported="false">
@@ -543,6 +544,14 @@ jobs:
                   b.setSmallIcon(R.drawable.ic_notify).setLargeIcon(dp).setColor(0xFF078A39)
                           .setContentTitle(name).setContentText(text).setContentIntent(open).setAutoCancel(true);
                   if (!call) {
+                      Intent act = new Intent(this, ActionReceiver.class).putExtra("tag", name)
+                              .putExtra("mid", d.get("mid")).putExtra("u", d.get("u")).putExtra("k", d.get("k"));
+                      PendingIntent reply = PendingIntent.getBroadcast(this, name.hashCode(), new Intent(act).setAction("reply"),
+                              PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
+                      PendingIntent read = PendingIntent.getBroadcast(this, name.hashCode(), new Intent(act).setAction("read"), flags);
+                      b.addAction(new Notification.Action.Builder(null, "Reply", reply)
+                              .addRemoteInput(new RemoteInput.Builder("text").setLabel("Message").build()).build())
+                       .addAction(new Notification.Action.Builder(null, "Mark as read", read).build());
                       b.setStyle(new Notification.BigTextStyle().bigText(text));
                       nm.notify(name, 2, b.build());
                       return;
@@ -668,6 +677,43 @@ jobs:
                           c.getOutputStream().write(body.getBytes("UTF-8"));
                           c.getResponseCode();
                       } catch (Exception e) { }
+                      pending.finish();
+                  }).start();
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/zappio/app/ActionReceiver.java <<'EOF'
+          package com.zappio.app;
+
+          import android.app.*;
+          import android.content.*;
+          import android.os.*;
+          import java.net.*;
+          import org.json.JSONObject;
+
+          public class ActionReceiver extends BroadcastReceiver {
+              @Override
+              public void onReceive(Context context, Intent in) {
+                  Bundle r = RemoteInput.getResultsFromIntent(in);
+                  String text = r == null ? "" : String.valueOf(r.getCharSequence("text"));
+                  NotificationManager nm = context.getSystemService(NotificationManager.class);
+                  PendingResult pending = goAsync();
+                  new Thread(() -> {
+                      boolean ok = false;
+                      try {
+                          HttpURLConnection c = (HttpURLConnection) new URL("https://zappio-push.vercel.app/api/notify").openConnection();
+                          c.setConnectTimeout(4000);
+                          c.setReadTimeout(4000);
+                          c.setRequestMethod("POST");
+                          c.setDoOutput(true);
+                          c.setRequestProperty("Content-Type", "application/json");
+                          c.getOutputStream().write(new JSONObject().put("act", in.getAction()).put("id", in.getStringExtra("mid"))
+                                  .put("u", in.getStringExtra("u")).put("k", in.getStringExtra("k")).put("text", text).toString().getBytes("UTF-8"));
+                          ok = c.getResponseCode() == 200;
+                      } catch (Exception e) { }
+                      if (ok) nm.cancel(in.getStringExtra("tag"), 2);
+                      else new Handler(Looper.getMainLooper()).post(() -> android.widget.Toast.makeText(context, "Not sent, open Zappio", 1).show());
                       pending.finish();
                   }).start();
               }
