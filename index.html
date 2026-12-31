@@ -131,6 +131,16 @@ main h3{text-transform:uppercase;letter-spacing:1px}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script>
+// Own dialogs instead of the browser ones that show the site address
+const zdlg=(msg,value)=>new Promise(done=>{const input=value!==undefined,d=document.createElement('div');d.className='zpop';
+d.style.cssText='position:fixed;inset:0;z-index:100;background:#000a;display:flex;align-items:center;justify-content:center;padding:28px';
+d.innerHTML='<form role="dialog" style="background:#0f1f16;color:#fff;border:1px solid #1fa85566;border-radius:24px;padding:22px;width:100%;max-width:320px;box-shadow:0 12px 40px #000a"><p style="margin:0 0 16px;font-size:17px;font-weight:600;overflow-wrap:anywhere"></p>'+(input?'<input style="width:100%;box-sizing:border-box;padding:12px 16px;border-radius:14px;border:1px solid #1fa855;background:#07120c;color:#fff;margin-bottom:16px">':'')+'<div style="display:flex;gap:10px"><button type="button" aria-label="Back" style="flex:1;padding:12px;border-radius:22px;border:1px solid #fff4;background:none;color:#fff">Cancel</button><button style="flex:1;padding:12px;border-radius:22px;border:0;background:#1fa855;color:#fff;font-weight:700">OK</button></div></form>';
+d.querySelector('p').textContent=msg;const i=d.querySelector('input');if(i)i.value=value;
+const end=r=>{d.remove();done(r)};d.querySelector('[aria-label=Back]').onclick=()=>end(input?null:false);
+d.querySelector('form').onsubmit=e=>{e.preventDefault();end(input?i.value:true)};document.body.append(d);i?.focus()});
+const zc=m=>zdlg(m),zp=(m,v='')=>zdlg(m,v);
+</script>
+<script>
 firebase.initializeApp({apiKey:"AIzaSyCHMR5QJ6d9IXjBJ3tx101b_9Tuj8-JIIw",authDomain:"zappio-c40b6.firebaseapp.com",projectId:"zappio-c40b6",appId:"1:918616732914:web:c1710d32e502c241250c6b"});
 const auth=firebase.auth(),db=firebase.firestore(),FV=firebase.firestore.FieldValue,app=document.getElementById('app');
 const $=s=>app.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -218,8 +228,8 @@ box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>openStatus(b.dataset.
 if(tab==='community'){box.innerHTML=Object.keys(G).filter(i=>G[i].type==='community').map(i=>`<button class="row" data-id="${i}">${av(G[i])}<span class="gr"><b>${esc(G[i].name)}</b><small>${G[i].members.length} members</small></span></button>`).join('')||'<small>No communities yet</small>';box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>chat(b.dataset.id))}
 if(tab==='calls'){let h=[];try{h=JSON.parse(localStorage['calls'+me]||'[]')}catch(e){}
 box.innerHTML=h.length?'<button class="clr">Clear all history</button>'+h.map((c,i)=>`<div class="crow">${ic(c.v?'video':'call')}<span class="gr"><b>${esc(c.name)}</b><small>${c.dir}, ${fmt(c.at)}</small></span><button data-del="${i}" aria-label="Delete">${ic('trash')}</button></div>`).join(''):'<small>Open a chat to start a call</small>';
-const save=x=>{localStorage['calls'+me]=JSON.stringify(x);list()},c=box.querySelector('.clr');if(c)c.onclick=()=>{if(confirm('Delete all call history?'))save([])};
-box.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(confirm('Delete this call?'))save(h.filter((_,i)=>i!==+b.dataset.del))})}}
+const save=x=>{localStorage['calls'+me]=JSON.stringify(x);list()},c=box.querySelector('.clr');if(c)c.onclick=async ()=>{if((await zc('Delete all call history?')))save([])};
+box.querySelectorAll('[data-del]').forEach(b=>b.onclick=async ()=>{if((await zc('Delete this call?')))save(h.filter((_,i)=>i!==+b.dataset.del))})}}
 const rand=()=>'ZP-'+Math.random().toString(36).slice(2,8).toUpperCase().padEnd(6,'7');
 async function makeCode(){if(my.code)return;for(let i=0;i<5;i++){const code=rand();try{await db.collection('codes').doc(code).set({uid:me});await mine().update({code});return}catch(e){if(i===4)fail(e)}}}
 function form(title,html,done){const v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><b>${title}</b></header><main><form class="form">${html}<button class="neon">Done</button></form></main>`);v.querySelector('#x').onclick=()=>v.remove();v.querySelector('form').onsubmit=async e=>{e.preventDefault();try{if(await done(v)!==false)v.remove()}catch(x){fail(x)}}}
@@ -229,7 +239,7 @@ function newGroup(){form('New group',`<input id="gn" placeholder="Group name" ma
 function community(){form('Community','<input id="cn" placeholder="New community name" maxlength="30"><input id="cc" placeholder="Or paste a code or invite link">',async v=>{const link=val(v,'#cc').match(/join=([\w-]+)/);if(link){await joinGroup(link[1]);return}const name=val(v,'#cn'),code=val(v,'#cc').toUpperCase(),c=db.collection('groups');
 if(code){const q=await c.where('type','==','community').where('code','==',code).get();if(q.empty){alert('Community not found');return false}await q.docs[0].ref.update({members:FV.arrayUnion(me)})}else if(name)await c.add({name,type:'community',owner:me,code:rand(),members:[me]});else return false})}
 
-function toggleBlock(id){const b=(my.blocked||[]).includes(id);if(confirm(b?'Unblock this user?':'Block this user?'))mine().update({blocked:b?FV.arrayRemove(id):FV.arrayUnion(id)}).catch(fail)}
+async function toggleBlock(id){const b=(my.blocked||[]).includes(id);if((await zc(b?'Unblock this user?':'Block this user?')))mine().update({blocked:b?FV.arrayRemove(id):FV.arrayUnion(id)}).catch(fail)}
 function details(id){const g=G[id];if(g)g.members.slice(0,100).forEach(watch);else watch(id);
 const v=sheet(`<header><button class="x" aria-label="Back">${ic('back')}</button><b>${g?'Group info':'Profile'}</b></header><main class="info"><div class="top1"></div><label class="file gd" style="color:#1fa855" hidden>Change group photo<input type="file" accept="image/*" hidden></label><div class="body"></div></main>`);
 v.querySelector('.x').onclick=()=>{v.remove();shown=null};
@@ -259,14 +269,14 @@ extra=put('.pm',`<button data-a="fav">${fav?'Remove from Favorites':'Add to Favo
 if(!top&&!changed&&!extra)return;
 v.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{if(b.dataset.u!==me)details(b.dataset.u)});
 if(g)groupTools(v,id);
-v.querySelectorAll('[data-ad]').forEach(b=>b.onclick=()=>{const m=b.dataset.ad,on=isAdmin(G[id],m);if(confirm(on?'Remove admin?':'Make this member admin?'))db.collection('groups').doc(id).update({admins:on?FV.arrayRemove(m):FV.arrayUnion(m)}).catch(fail)});
+v.querySelectorAll('[data-ad]').forEach(b=>b.onclick=async ()=>{const m=b.dataset.ad,on=isAdmin(G[id],m);if((await zc(on?'Remove admin?':'Make this member admin?')))db.collection('groups').doc(id).update({admins:on?FV.arrayRemove(m):FV.arrayUnion(m)}).catch(fail)});
 v.querySelectorAll('.grid img').forEach(i=>i.onclick=()=>{const z=sheet(`<header><button aria-label="Back">${ic('back')}</button></header><main><img class="big" alt="" src="${i.src}"></main>`);z.querySelector('button').onclick=()=>z.remove()});
 const pm=()=>v.querySelector('.pm');
 const act={call:()=>call(id,false),video:()=>call(id,true),more:()=>pm().hidden=!pm().hidden,
 media:()=>{shown.media=!shown.media;refresh()},links:()=>{shown.links=!shown.links;refresh()},msg:()=>{shown=null;if(open===id)return v.remove();app.querySelectorAll('.sheet').forEach(x=>x.remove());chat(id)},
 fav:()=>mine().update({fav:(my.fav||[]).includes(id)?FV.arrayRemove(id):FV.arrayUnion(id)}).catch(fail),
 copy:()=>navigator.clipboard.writeText(u.code).then(()=>alert('Code copied')),block:()=>toggleBlock(id),
-report:()=>{const reason=(prompt('Why are you reporting this user?')||'').trim().slice(0,500);if(reason)db.collection('reports').add({from:me,about:id,reason,at:FV.serverTimestamp()}).then(()=>alert('Report sent')).catch(fail)}};
+report:async ()=>{const reason=((await zp('Why are you reporting this user?'))||'').trim().slice(0,500);if(reason)db.collection('reports').add({from:me,about:id,reason,at:FV.serverTimestamp()}).then(()=>alert('Report sent')).catch(fail)}};
 v.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const k=b.dataset.a;if(k!=='more'&&pm())pm().hidden=true;act[k]()})}
 
 function sheet(h){const s=document.createElement('section');s.className='sheet';s.innerHTML=h;app.append(s);return s}
@@ -344,8 +354,8 @@ $('main').innerHTML=`<input id="sq" placeholder="Search settings" hidden><button
 $('#sf').onclick=()=>{$('#sq').hidden=false;$('#sq').focus()};
 $('#sq').oninput=e=>app.querySelectorAll('[data-s]').forEach(b=>b.style.display=b.textContent.toLowerCase().includes(e.target.value.toLowerCase())?'':'none');
 app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>page(b.dataset.s))}
-function page(k){const u=auth.currentUser,item=ITEMS.find(x=>x[0]===k),title=item?item[2]:'Profile';
-if(k==='invite'){const url=location.href;return navigator.share?navigator.share({title:'Zappio',url}).catch(()=>{}):prompt('Copy this link',url)}
+async function page(k){const u=auth.currentUser,item=ITEMS.find(x=>x[0]===k),title=item?item[2]:'Profile';
+if(k==='invite'){const url=location.href;return navigator.share?navigator.share({title:'Zappio',url}).catch(()=>{}):(await zp('Copy this link',url))}
 topBar(title,shell);const main=$('main'),btn=(id,i,t,sub='')=>`<button class="set" id="${id}">${ic(i)}<span class="gr"><b>${t}</b><small>${sub}</small></span></button>`,t=(key,l)=>`<label class="set"><span class="gr"><b>${l}</b></span><input type="checkbox" data-k="${key}" ${my[key]?'checked':''}></label>`;
 const on=(id,f)=>{const e=$('#'+id);if(e)e.onclick=f};
 const people=()=>Object.entries(users).filter(([i])=>i!==me);
@@ -444,7 +454,7 @@ else if(tries<10)setTimeout(()=>pushInit(tries+1),2000)}
 function start(){let first=true;watch(me);pushInit();
 unsub=[db.collection('messages').where('p','array-contains',me).onSnapshot({includeMetadataChanges:true},q=>{
 const read=new Set(msgs.filter(m=>m.read).map(m=>m.id));
-msgs=q.docs.map(d=>{const x=d.data();return{...x,id:d.id,time:ms(x.at),pending:d.metadata.hasPendingWrites,read:read.has(d.id)||x.st===2}}).sort((a,b)=>a.time-b.time);
+msgs=q.docs.map(d=>{const x=d.data();return{...x,id:d.id,time:ms(x.at),pending:d.metadata.hasPendingWrites,read:read.has(d.id)||x.st===2}}).filter(m=>!delIds().includes(m.id)).sort((a,b)=>a.time-b.time);
 if(!first&&window.Notification&&Notification.permission==='granted'&&document.hidden&&msgs.some(m=>m.to===me&&m.st===0))try{new Notification('Zappio: new message')}catch(e){}
 msgs.forEach(m=>{if(m.from===me&&!m.pending&&Date.now()-m.time<60000&&!notified.has(m.id)){notified.add(m.id);notify({msg:m.id})}});
 if(!first&&!document.hidden&&!ringing&&q.docChanges().some(c=>{const x=c.doc.data();return c.type==='added'&&x.from!==me&&x.st===0}))toneGet('msg').then(b=>play(b,false));
@@ -498,7 +508,7 @@ navigator.geolocation.getCurrentPosition(p=>{sendText(to,'Location: https://maps
 const L=my.lists||[];
 m.innerHTML=L.map((l,i)=>'<button class="set" data-i="'+i+'">'+ic('list')+'<span class="gr"><b>'+esc(l.n)+'</b><small>'+l.ids.map(id=>esc(users[id]?.name||'User')).join(', ')+'</small><small>Tap to delete</small></span></button>').join('')+'<h3>NEW LIST</h3><div class="form"><input id="ln" maxlength="30" placeholder="List name (Family, Work...)">'+friends().map(([i,x])=>'<label class="row"><input type="checkbox" value="'+i+'"><span class="gr">'+esc(x.name)+'</span></label>').join('')+'<button class="neon" id="la">Save list</button></div>';
 $('#la').onclick=()=>{const n=$('#ln').value.trim(),ids=[...m.querySelectorAll('input:checked')].map(c=>c.value);if(!n||!ids.length)return alert('Enter a name and choose contacts');save('lists',[...L,{n,ids}]);again()};
-m.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{if(confirm('Delete this list?')){save('lists',L.filter((_,i)=>i!=b.dataset.i));again()}});
+m.querySelectorAll('[data-i]').forEach(b=>b.onclick=async ()=>{if((await zc('Delete this list?'))){save('lists',L.filter((_,i)=>i!=b.dataset.i));again()}});
 }else if(k==='events'){
 const E=my.events||[];
 m.innerHTML=E.map((e,i)=>'<div class="set"><span class="gr"><b>'+esc(e.n)+'</b><small>'+fmt(e.at)+'</small></span><button data-s2="'+i+'">Share</button> <button data-d="'+i+'">Delete</button></div>').join('')+'<h3>NEW EVENT</h3><div class="form"><input id="en" maxlength="60" placeholder="Event name"><input id="ed" type="datetime-local"><button class="neon" id="ea">Save event</button><p>Share to:</p>'+pickOne()+'</div>';
@@ -568,7 +578,7 @@ box.innerHTML='<div class="quick">'+q.map(([k,i,t])=>'<button data-q="'+k+'">'+i
 wire(box);
 box.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const k=b.dataset.q;if(k==='sch')return page('events');callView=callView===k?'':k;list()});
 box.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>{const i=b.dataset.fav;my.favCalls=favs.includes(i)?favs.filter(x=>x!==i):[...favs,i];mine().update({favCalls:my.favCalls}).catch(fail);list()});
-box.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(confirm('Delete this call?')){localStorage['calls'+me]=JSON.stringify(h.filter((_,n)=>n!=b.dataset.del));list()}});
+box.querySelectorAll('[data-del]').forEach(b=>b.onclick=async ()=>{if((await zc('Delete this call?'))){localStorage['calls'+me]=JSON.stringify(h.filter((_,n)=>n!=b.dataset.del));list()}});
 const g=$('#cg');if(g)g.onclick=async()=>{try{const d=(await db.collection('codes').doc($('#cd').value.trim().toUpperCase()).get()).data();if(!d||d.uid===me)return alert('Code not found');await mine().update({contacts:FV.arrayUnion(d.uid)});watch(d.uid);callView='pick';list()}catch(e){fail(e)}};
 };
 const HEAD={account:'Account',chats:'Chats and look',notifications:'Alerts',help:'Support'};
@@ -587,7 +597,7 @@ else if(k==='storage')add=link('clear','trash','Clear call history','Only on thi
 else if(k==='help')add=link('privacy','lock','Privacy help','Hide your details')+link('invite','user','Invite a friend','Share the app link');
 if(add)m.insertAdjacentHTML('beforeend','<div>'+add+'</div>');
 m.querySelectorAll('[data-pp]').forEach(c=>c.onchange=()=>{my[c.dataset.pp]=c.checked;mine().update({[c.dataset.pp]:c.checked}).catch(fail)});
-m.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const g=b.dataset.go;if(g==='clear'){if(confirm('Delete all call history?'))localStorage.removeItem('calls'+me);return}if(g.startsWith('who:'))return who(g.slice(4));page(g)});
+m.querySelectorAll('[data-go]').forEach(b=>b.onclick=async ()=>{const g=b.dataset.go;if(g==='clear'){if((await zc('Delete all call history?')))localStorage.removeItem('calls'+me);return}if(g.startsWith('who:'))return who(g.slice(4));page(g)});
 };
 function who(i){topBar(esc(users[i]?.name||'User'),()=>page('privacy'));const m=$('main');
 const R=[['hideDp','Hide my photo'],['hideCode','Hide my code'],['hideAbout','Hide my about'],['hideSeen','Hide online and last seen'],['noCall','Block calls from this person']];
@@ -648,18 +658,18 @@ for(const [i,at] of seen){const who=users[i]||(await db.collection('users').doc(
 box.lastChild.insertAdjacentHTML('beforeend',`<div style="display:flex;gap:12px;align-items:center;padding:10px 0">${av(who)}<span><b>${esc(who.name)}</b><br><small>${fmt(at)}</small></span></div>`)}}}
 const MAX=2000,groupDoc=id=>db.collection('groups').doc(id);
 function groupTools(v,id){const on=(a,f)=>{const b=v.querySelector(`[data-a="${a}"]`);if(b)b.onclick=f};
-const edit=(key,label)=>{const n=prompt(label,G[id][key]||'');if(n===null||(key==='name'&&!n.trim()))return;groupDoc(id).update({[key]:n.trim().slice(0,key==='name'?30:200)}).catch(fail)};
+const edit=async (key,label)=>{const n=(await zp(label,G[id][key]||''));if(n===null||(key==='name'&&!n.trim()))return;groupDoc(id).update({[key]:n.trim().slice(0,key==='name'?30:200)}).catch(fail)};
 on('gname',()=>edit('name','Group name'));on('gbio',()=>edit('about','Group bio'));
 on('gadd',()=>{const list=(my.contacts||[]).filter(i=>!G[id].members.includes(i));if(!list.length)return alert('All your contacts are already members');
 form('Add members',list.map(i=>`<label class="row"><input type="checkbox" value="${i}"><span class="gr">${esc(info(i).name)}</span></label>`).join(''),async f=>{const ids=[...f.querySelectorAll(':checked')].map(c=>c.value);if(!ids.length)return false;if(G[id].members.length+ids.length>MAX){alert('A group can have 2000 members');return false}await groupDoc(id).update({members:FV.arrayUnion(...ids)})})});
-on('glink',()=>{const url=location.origin+location.pathname+'?join='+id;navigator.share?navigator.share({title:G[id].name,url}).catch(()=>{}):prompt('Copy this link',url)})}
+on('glink',async ()=>{const url=location.origin+location.pathname+'?join='+id;navigator.share?navigator.share({title:G[id].name,url}).catch(()=>{}):(await zp('Copy this link',url))})}
 async function joinGroup(id){try{const g=await groupDoc(id).get().then(d=>d.data()).catch(()=>null);
 if(g&&!g.members.includes(me)&&g.members.length>=MAX)return alert('This group is full');
 await groupDoc(id).update({members:FV.arrayUnion(me)});alert('You joined'+(g?' '+g.name:' the group'))}catch(e){alert('Could not join. The link may be wrong')}}
 const fromLink=new URLSearchParams(location.search).get('join');if(fromLink){localStorage.zjoin=fromLink;history.replaceState(null,'',location.pathname)}
-function joinPending(){const id=localStorage.zjoin;if(!id||!/^[\w-]+$/.test(id))return;delete localStorage.zjoin;if(confirm('Join this group?'))joinGroup(id)}
+async function joinPending(){const id=localStorage.zjoin;if(!id||!/^[\w-]+$/.test(id))return;delete localStorage.zjoin;if((await zc('Join this group?')))joinGroup(id)}
 function openStatus(u,i=0){const list=stats[u]?.list;if(!list||!users[u])return;i=i<0?list.length-1:Math.min(i,list.length-1);const b={dataset:{id:u}},x=list[i],v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button>${av(users[u])}<span class="gr"><b>${u===me?'My status':esc(users[u].name)}</b><small>${fmt(ms(x.at))}${list.length>1?' • '+(i+1)+'/'+list.length:''}</small></span></header><main>${statusBody(x)}</main>${u===me?'':'<form class="bar"><input placeholder="Reply..." required><button class="neon" aria-label="Send">'+ic('send')+'</button></form>'}`);v.querySelector('#x').onclick=()=>v.remove();playStatus(v);const order=statusList().map(e=>e[0]),at=order.indexOf(u);v.next=()=>{if(i+1<list.length)openStatus(u,i+1);else if(order[at+1])openStatus(order[at+1])};v.prev=()=>{if(i>0)openStatus(u,i-1);else if(order[at-1])openStatus(order[at-1],-1);else openStatus(u,0)};
-if(u===me){const del=document.createElement('button');del.type='button';del.textContent='Delete';del.style.cssText='background:none;border:0;color:#ff6b6b;font-weight:700';del.onclick=()=>{v.dataset.hold='1';v.querySelector('video,audio')?.pause();if(!confirm('Delete this status?'))return delete v.dataset.hold;removeStatus(x.id).then(()=>v.remove()).catch(fail)};v.querySelector('header').append(del)}statusViews(v,u,x);const inp=v.querySelector('form input');if(inp)inp.onfocus=()=>{v.dataset.hold='1';v.querySelector('video,audio')?.pause()};
+if(u===me){const del=document.createElement('button');del.type='button';del.textContent='Delete';del.style.cssText='background:none;border:0;color:#ff6b6b;font-weight:700';del.onclick=async ()=>{v.dataset.hold='1';v.querySelector('video,audio')?.pause();if(!(await zc('Delete this status?')))return delete v.dataset.hold;removeStatus(x.id).then(()=>v.remove()).catch(fail)};v.querySelector('header').append(del)}statusViews(v,u,x);const inp=v.querySelector('form input');if(inp)inp.onfocus=()=>{v.dataset.hold='1';v.querySelector('video,audio')?.pause()};
 const f=v.querySelector('form'),who=b.dataset.id;if(f)f.onsubmit=e=>{e.preventDefault();const text=f.querySelector('input').value.trim();if(!text)return;const c=document.createElement('canvas'),im=v.querySelector('.big')||Object.assign(c,{width:100,height:100}),r=Math.min(1,100/Math.max(im.naturalWidth,im.naturalHeight,1));c.width=im.naturalWidth*r;c.height=im.naturalHeight*r;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
 db.collection('messages').add({p:[me,who],from:me,to:who,text,img:'',st:0,at:FV.serverTimestamp(),q:{n:users[who].name+' • Status',t:x.kind==='video'?'Video':x.kind==='audio'?'Voice':'Photo',img:c.toDataURL('image/jpeg',.6)}}).then(()=>{v.remove();tab='chats';shell();chat(who)}).catch(()=>alert('Message not sent'))}}
 const statusList=()=>Object.entries(stats).filter(([i,x])=>(i===me||(my.contacts||[]).includes(i))&&users[i]&&Date.now()-ms(x.at)<864e5);
@@ -693,13 +703,13 @@ c.style.touchAction='none';c.onpointerdown=e=>{if(stk){keep();x.font=c.width/6+'
 if(crop){from=pt(e);c.setPointerCapture(e.pointerId);return}if(!pen)return;keep();down=true;x.strokeStyle='#ff2d55';x.lineWidth=c.width/90;x.lineCap='round';x.beginPath();x.moveTo(...pt(e))};
 c.onpointermove=e=>{if(down){x.lineTo(...pt(e));x.stroke()}};c.onpointerup=e=>{down=false;if(!from)return;const [ax,ay]=from,[bx,by]=pt(e);from=null;crop=false;d.querySelector('[data-a=crop]').classList.remove('on');
 const l=Math.max(0,Math.min(ax,bx)),t=Math.max(0,Math.min(ay,by)),w=Math.min(c.width,Math.max(ax,bx))-l,h=Math.min(c.height,Math.max(ay,by))-t;if(w<20||h<20)return;keep();const cut=x.getImageData(l,t,w,h);c.width=cut.width;c.height=cut.height;x.putImageData(cut,0,0)};c.onpointercancel=()=>{down=false;from=null};
-d.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+d.onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
 if(a==='x')d.remove();if(a==='pen'){pen=!pen;b.classList.toggle('on',pen)}if(a==='once'){once=!once;b.classList.toggle('on',once)}
 if(a==='undo'&&hist.length){const [w,h,data]=hist.pop();c.width=w;c.height=h;x.putImageData(data,0,0)}
 if(a==='rot'){keep();const t=document.createElement('canvas');t.width=c.height;t.height=c.width;const y=t.getContext('2d');y.translate(t.width,0);y.rotate(Math.PI/2);y.drawImage(c,0,0);c.width=t.width;c.height=t.height;x.drawImage(t,0,0)}
 if(a==='crop'){crop=!crop;pen=false;d.querySelector('[data-a=pen]').classList.remove('on');b.classList.toggle('on',crop);if(crop)alert('Drag your finger over the part you want to keep')}
-if(a==='stk'){const v=prompt('Type one emoji, then tap the photo to place it','😂');if(v){stk=v;crop=false}}
-if(a==='txt'){const s=prompt('What do you want to write on the photo?');if(s){keep();x.font='bold '+c.width/12+'px sans-serif';x.textAlign='center';x.lineWidth=c.width/150;x.strokeStyle='#000';x.fillStyle='#fff';x.strokeText(s,c.width/2,c.height/2);x.fillText(s,c.width/2,c.height/2)}}
+if(a==='stk'){const v=(await zp('Type one emoji, then tap the photo to place it','😂'));if(v){stk=v;crop=false}}
+if(a==='txt'){const s=(await zp('What do you want to write on the photo?'));if(s){keep();x.font='bold '+c.width/12+'px sans-serif';x.textAlign='center';x.lineWidth=c.width/150;x.strokeStyle='#000';x.fillStyle='#fff';x.strokeText(s,c.width/2,c.height/2);x.fillText(s,c.width/2,c.height/2)}}
 if(a==='send'){const k=Math.min(1,700/Math.max(c.width,c.height)),o=document.createElement('canvas');o.width=c.width*k;o.height=c.height*k;o.getContext('2d').drawImage(c,0,0,o.width,o.height);
 const data=o.toDataURL('image/jpeg',.7),cap=d.querySelector('input').value.trim();send(once?{img:data,once:true}:{img:data,text:cap});d.remove()}}};
 img.src=URL.createObjectURL(f)}}
@@ -708,7 +718,6 @@ function viewOnce(m){if(!window.ZappioNative||!ZappioNative.secure)return alert(
 ZappioNative.secure(true);localStorage['z_once_'+m.id]=1;const d=full('<img src="'+pic(m.img)+'" alt=""><div class="bar"><button>Close (cannot be opened again)</button></div>');
 const end=()=>{if(!d.isConnected)return;d.remove();setTimeout(()=>ZappioNative.secure(false),300);db.collection('messages').doc(m.id).update({img:''}).catch(()=>{});thread();document.removeEventListener('visibilitychange',end)};
 d.querySelector('button').onclick=end;document.addEventListener('visibilitychange',end)}
-document.addEventListener('click',e=>{const i=e.target.closest('.msgs img[alt=Photo]');if(!i)return;e.stopPropagation();const d=full('<img src="'+i.src+'" alt=""><div class="bar"><button>Close</button></div>');d.querySelector('button').onclick=()=>d.remove()},true);
 const baseThread=thread;
 thread=function(){baseThread();const box=$('.msgs');if(!box||!open)return;const cut=+pref('cleared_'+open,'0');
 box.querySelectorAll('[data-m]').forEach(el=>{const m=msgs.find(x=>x.id===el.dataset.m);if(!m)return;if(m.time<=cut)return el.remove();const t=el.querySelector('.time');
@@ -725,14 +734,14 @@ const wall=()=>{const w=pref('wp_'+id,'');q('.msgs').style.backgroundColor=w};wa
 const menu=q('#menu');if(!menu)return;
 const items={view:'View contact',search:'Search',wall:'Change wallpaper',media:'Media',exp:'Export chat',clear:'Clear chat',rep:'Report'};
 Object.entries(items).forEach(([k,t])=>menu.insertAdjacentHTML('beforeend','<button data-x="'+k+'">'+t+'</button>'));
-menu.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{menu.hidden=true;const k=b.dataset.x,list_=msgs.filter(m=>inChat(m,id)&&m.time>+pref('cleared_'+id,'0'));
+menu.querySelectorAll('[data-x]').forEach(b=>b.onclick=async ()=>{menu.hidden=true;const k=b.dataset.x,list_=msgs.filter(m=>inChat(m,id)&&m.time>+pref('cleared_'+id,'0'));
 if(k==='view')details(id);
-if(k==='search'){const s=prompt('Search in this chat');if(s===null)return;thread();if(s)app.querySelectorAll('.chat [data-m]').forEach(el=>{if(!el.textContent.toLowerCase().includes(s.toLowerCase()))el.hidden=true})}
+if(k==='search'){const s=(await zp('Search in this chat'));if(s===null)return;thread();if(s)app.querySelectorAll('.chat [data-m]').forEach(el=>{if(!el.textContent.toLowerCase().includes(s.toLowerCase()))el.hidden=true})}
 if(k==='wall'){localStorage['z_wp_'+id]=WP[(WP.indexOf(pref('wp_'+id,''))+1)%WP.length];wall()}
 if(k==='media'){const p=list_.filter(m=>pic(m.img)&&!m.once);const d=full('<div style="overflow:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;max-height:80vh">'+p.map(m=>'<img alt="" src="'+pic(m.img)+'">').join('')+'</div><p>'+p.length+' photos</p><button>Close</button>');d.querySelector('button').onclick=()=>d.remove()}
 if(k==='exp'){const txt=list_.map(m=>fmt(m.time)+' | '+(m.from===me?my.name:info(id).name)+': '+(m.text||(m.aud?'[voice]':'[photo]'))).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download='chat.txt';if(window.ZappioNative)navigator.clipboard.writeText(txt).then(()=>alert('Chat copied. You can paste it anywhere.'));else a.click()}
-if(k==='clear'&&confirm('This clears the chat only on your phone. Continue?')){localStorage['z_cleared_'+id]=Date.now();thread()}
-if(k==='rep'){const r=prompt('Why are you reporting this user?');if(r)db.collection('reports').add({from:me,about:id,reason:r.slice(0,500),at:FV.serverTimestamp()}).then(()=>alert('Report sent')).catch(fail)}});
+if(k==='clear'&&(await zc('This clears the chat only on your phone. Continue?'))){localStorage['z_cleared_'+id]=Date.now();thread()}
+if(k==='rep'){const r=(await zp('Why are you reporting this user?'));if(r)db.collection('reports').add({from:me,about:id,reason:r.slice(0,500),at:FV.serverTimestamp()}).then(()=>alert('Report sent')).catch(fail)}});
 thread()};
 </script>
 <script>
@@ -753,7 +762,7 @@ d.innerHTML='<div role="alertdialog" style="background:#fff;color:#111;border-ra
 d.querySelector('p').textContent=t;d.querySelector('button').onclick=()=>d.remove();document.body.append(d)};
 const openMenu=()=>document.querySelector('#menu:not([hidden]),#tm:not([hidden])');
 // Tap anywhere outside closes the menu
-addEventListener('click',e=>{const m=openMenu();if(!m||m.contains(e.target)||e.target.closest('#mn,#more,#zback'))return;m.hidden=true;e.stopPropagation();e.preventDefault()},true);
+addEventListener('click',e=>{const m=openMenu();if(!m||m.contains(e.target)||e.target.closest('#mn,#more,#zback,.zpop'))return;m.hidden=true;e.stopPropagation();e.preventDefault()},true);
 // Phone back button: close menu, or go to Chats, before leaving the app
 const zb=document.createElement('button');zb.id='zback';zb.setAttribute('aria-label','Back');zb.style.display='none';
 zb.onclick=()=>{const m=openMenu();if(m)m.hidden=true;else{tab='chats';shell()}};
@@ -854,5 +863,70 @@ const tm=document.querySelector('#tm');if(tm&&!tm.querySelector('.zth')){const b
 paint()}
 new MutationObserver(add).observe(document.body,{childList:true,subtree:true});
 })();
+</script>
+<style>
+.chat .msgs [data-m]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y}
+.chat .msgs video{max-width:100%;border-radius:10px;display:block}
+.rx{display:block;clear:both;font-size:14px}
+.act{position:fixed;inset:0;z-index:60;background:#0008;display:flex;flex-direction:column;justify-content:flex-end;max-width:440px;margin:auto}
+.act>div{background:var(--c);color:var(--t);padding:8px;display:grid}
+.act .top{position:absolute;top:0;left:0;right:0;display:flex;gap:6px;align-items:center}
+.act .top b{flex:1}.act button{padding:13px;text-align:left}
+.act .em{display:flex;justify-content:space-around}.act .em button{font-size:26px;padding:8px}
+.view{position:fixed;inset:0;z-index:55;background:#000;color:#fff;display:flex;flex-direction:column;max-width:440px;margin:auto}
+.view header button,.view>button{color:#fff}.view header span{flex:1}.view small{color:#bbb}
+.view .md{flex:1;min-height:0;display:flex}.view .md>*{margin:auto;max-width:100%;max-height:100%}
+.view>button{padding:16px}
+</style>
+<script>
+const delIds=()=>{try{return JSON.parse(localStorage['z_del_'+me]||'[]')}catch(e){return[]}};
+const sname=m=>m.from===me?'You':m.n||users[m.from]?.name||'User';
+const stamp=m=>new Date(m.time).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});
+const msgRef=m=>db.collection('messages').doc(m.id);
+function pop(html,acts){const d=document.createElement('div');d.className='act';d.innerHTML=html;app.append(d);
+d.onclick=e=>{const b=e.target.closest('[data-k]');if(b||e.target===d)d.remove();if(b)acts[b.dataset.k]?.(b)};return d}
+const sheetBtns=list=>'<div>'+list.map(([k,t])=>`<button data-k="${k}">${t}</button>`).join('')+'</div>';
+function replyTo(m){reply={n:m.from===me?my.name:sname(m),t:(m.text||(m.aud?'Voice note':'Photo')).slice(0,80)};const r=$('.chat #rq');if(!r)return;r.textContent='Replying: '+reply.t+' (tap to cancel)';r.hidden=false;$('.chat #tx').focus()}
+function react(m,e){msgRef(m).update({['r.'+me]:m.r?.[me]===e?FV.delete():e}).catch(fail)}
+function forward(m){const to=[...friends().map(([i,u])=>[i,u.name]),...Object.entries(G).filter(([,g])=>g.type!=='community'||g.admins?.includes(me)||g.owner===me).map(([i,g])=>[i,g.name])];
+pop(sheetBtns([...to.map(([i,n])=>[i,esc(n)]),['x','Cancel']]),Object.fromEntries(to.map(([i])=>[i,()=>{const g=G[i],x={...m};
+['id','time','pending','read','q','r','n','g','once'].forEach(k=>delete x[k]);Object.assign(x,{p:g?g.members:[me,i],from:me,to:i,st:0,at:FV.serverTimestamp()});if(g){x.g=true;x.n=my.name}
+db.collection('messages').add(x).then(()=>alert('Forwarded')).catch(()=>alert('Message not sent'))}]))).style.overflow='auto'}
+function remove(m,after){const list=[['me','Delete for me']];if(m.from===me&&!m.del)list.push(['all','Delete for everyone']);list.push(['x','Cancel']);
+pop(sheetBtns(list),{me:()=>{localStorage['z_del_'+me]=JSON.stringify([...delIds(),m.id]);msgs=msgs.filter(x=>x.id!==m.id);thread();list_();after?.()},
+all:()=>{msgRef(m).update({del:true,text:'This message was deleted',img:'',vid:'',aud:'',wave:FV.delete(),q:FV.delete(),r:FV.delete()}).catch(fail);after?.()}})}
+const list_=()=>list();
+function msgMenu(m){const em=m.del?'':'<div class="em">'+['👍','❤️','😂','😮','😢','🙏','🔥'].map(e=>`<button data-k="e">${e}</button>`).join('')+'</div>';
+const acts=[['reply','Reply'],...(m.del||m.once?[]:[['fwd','Forward']]),['del','Delete'],['x','Cancel']];
+pop(`<div class="top"><b>${esc(sname(m))}</b>${acts.slice(0,-1).map(([k,t])=>`<button data-k="${k}">${t}</button>`).join('')}</div><div>${em}<button data-k="x">Cancel</button></div>`,
+{e:b=>react(m,b.textContent),reply:()=>replyTo(m),fwd:()=>forward(m),del:()=>remove(m)})}
+function saveMedia(m){if(m.vid){location.href=m.vid.replace('/upload/','/upload/fl_attachment/');return}
+if(window.ZappioNative){if(ZappioNative.save)alert(ZappioNative.save(m.img.split(',')[1])?'Saved to gallery':'Could not save');else alert('Update the app to save photos');return}
+const a=document.createElement('a');a.href=m.img;a.download='zappio.jpg';a.click()}
+function viewer(m){const v=document.createElement('div');v.className='view';
+v.innerHTML=`<header><button aria-label="Back">${ic('back')}</button><span><b>${esc(sname(m))}</b><small>${stamp(m)}</small></span><button aria-label="More options">${ic('dots')}</button></header><div class="md">${m.vid?`<video controls autoplay playsinline src="${esc(m.vid)}"></video>`:`<img alt="" src="${pic(m.img)}">`}</div><button>Reply</button>`;
+app.append(v);const[back,more,rp]=v.querySelectorAll('button'),close=()=>v.remove();back.onclick=close;rp.onclick=()=>{close();replyTo(m)};
+more.onclick=()=>pop(sheetBtns([['del','Delete'],['save','Save'],...(m.from===me?[]:[['rep','Report']]),...(m.vid?[]:[['edit','Edit']]),['x','Cancel']]),{del:()=>remove(m,close),save:()=>saveMedia(m),
+rep:async()=>{const r=((await zp('Why are you reporting this?'))||'').trim();if(r)db.collection('reports').add({from:me,about:m.from,reason:('Message '+m.id+': '+r).slice(0,500),at:FV.serverTimestamp()}).then(()=>alert('Report sent')).catch(fail)},
+edit:async()=>{const blob=await(await fetch(m.img)).blob(),inp={files:[blob],value:''};close();editPhoto(inp,sender(open));inp.onchange()}})}
+const sender=id=>extra=>{const g=G[id],x={p:g?g.members:[me,id],from:me,to:id,text:'',img:'',st:0,at:FV.serverTimestamp(),...extra};if(g){x.g=true;x.n=my.name}db.collection('messages').add(x).catch(()=>alert('Message not sent'))};
+async function sendVideo(f,id){if(f.size>100e6)return alert('Video is too big (100 MB maximum)');alert('Uploading video, please wait');
+try{const b=new FormData();b.append('file',f);b.append('upload_preset',UPLOAD_PRESET);const j=await(await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`,{method:'POST',body:b})).json();if(!j.secure_url)throw new Error(j.error?.message||'Upload failed');sender(id)({vid:j.secure_url,text:'Video'})}catch(e){fail(e)}}
+const plainThread=thread;
+thread=function(){plainThread();app.querySelectorAll('.chat .msgs [data-m]').forEach(el=>{const m=msgs.find(x=>x.id===el.dataset.m);if(!m)return;const t=el.querySelector('.time');
+if(String(m.vid||'').startsWith('https://res.cloudinary.com/')){const v=document.createElement('video');v.preload='metadata';v.src=m.vid+'#t=0.1';t.before(v);v.onclick=()=>viewer(m)}
+const img=el.querySelector('img[alt=Photo]');if(img)img.onclick=()=>viewer(m);
+const r=Object.values(m.r||{});if(r.length){const s=document.createElement('span');s.className='rx';s.textContent=[...new Set(r)].join('')+(r.length>1?' '+r.length:'');el.append(s)}})};
+const plainChat=chat;
+chat=function(id){plainChat(id);const box=$('.chat .msgs');if(!box)return;box.onclick=null;
+const pill=$('.chat .pill');if(pill){const l=document.createElement('label');l.className='file';l.setAttribute('aria-label','Send video');l.innerHTML=ic('video')+'<input type="file" accept="video/*" hidden>';pill.append(l);l.lastChild.onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)sendVideo(f,id)}}
+let timer,el,m,x0,y0,dx=0,held=false;
+const stop=()=>clearTimeout(timer);
+box.addEventListener('touchstart',e=>{el=e.target.closest('[data-m]');m=el&&msgs.find(x=>x.id===el.dataset.m);held=false;dx=0;if(!m)return;x0=e.touches[0].clientX;y0=e.touches[0].clientY;timer=setTimeout(()=>{held=true;navigator.vibrate?.(30);msgMenu(m)},450)},{passive:true});
+box.addEventListener('touchmove',e=>{if(!m||held)return;const a=e.touches[0].clientX-x0,b=e.touches[0].clientY-y0;if(Math.abs(a)>10||Math.abs(b)>10)stop();if(a>10&&a>Math.abs(b)){dx=Math.min(a,80);el.style.transform=`translateX(${dx}px)`}},{passive:true});
+const end=e=>{stop();if(el)el.style.transform='';if(held&&e.cancelable)e.preventDefault();else if(m&&dx>55)replyTo(m);m=null;dx=0};
+box.addEventListener('touchend',end);box.addEventListener('touchcancel',end);
+box.addEventListener('contextmenu',e=>{const n=e.target.closest('[data-m]');if(!n)return;e.preventDefault();if(!$('.act')){stop();held=true;const x=msgs.find(y=>y.id===n.dataset.m);if(x)msgMenu(x)}});
+thread()};
 </script>
 </body></html>
