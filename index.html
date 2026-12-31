@@ -153,8 +153,8 @@ const ms=t=>t?t.toMillis():Date.now(),fmt=t=>new Date(t).toLocaleString([],{day:
 const online=u=>!u.hide&&!u.away&&u.seen&&Date.now()-ms(u.seen)<70000;
 const seenText=t=>{const d=new Date(t),n=new Date(),days=Math.round((new Date(n).setHours(0,0,0,0)-new Date(d).setHours(0,0,0,0))/864e5);
 if(days>6)return 'a while ago';
-return (days<1?'today':days<2?'yesterday':d.toLocaleDateString('en-US',{weekday:'long'}))+' at '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})};
-const presence=u=>u.hide?'':online(u)?'Online':u.seen?'Last seen '+seenText(ms(u.seen)):'Offline';
+return (days<1?'today':days<2?'yesterday':d.toLocaleDateString('en-US',{weekday:'long'}))+' '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).toLowerCase()};
+const presence=u=>u.hide?'':online(u)?'Online':u.seen?'last seen '+seenText(ms(u.seen)):'Offline';
 const fail=e=>alert(e.message),mine=()=>db.collection('users').doc(me);
 const ping=()=>me&&mine().set({seen:FV.serverTimestamp(),away:document.hidden},{merge:true}).catch(()=>{});
 const file=(id,label)=>`<label class="file">${label}<input type="file" accept="image/*" id="${id}" hidden></label>`;
@@ -861,6 +861,10 @@ save(o);d.remove();if(a==='ra'||a==='all')shellIfList()};
 grid();document.body.append(d)}
 const shellIfList=()=>{last='';paint()};
 function add(){const h=document.querySelector('.chat header');
+const em=document.querySelector('.chat #em');if(em&&!em.dataset.s){em.dataset.s=1;em.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H8a5 5 0 0 0-5 5v8a5 5 0 0 0 5 5h8a5 5 0 0 0 5-5v-6c-4 0-7-3-7-7zm7 7-7-7M8 14c2 3 6 3 8 0M8 9h.01"/></svg>'}
+const menu=h&&h.querySelector('#menu');
+if(menu&&!menu.querySelector('.zth')){const add1=(t,f,c)=>{const b=document.createElement('button');b.type='button';b.className=c;b.textContent=t;b.onclick=()=>{menu.hidden=true;f()};menu.append(b)};
+add1('Themes',store,'zth');add1('Send video',()=>h.parentElement.querySelector('[aria-label="Send video"] input')?.click(),'zv')}
 if(h&&!h.querySelector('.zth')){const b=document.createElement('button');b.type='button';b.className='zth';b.setAttribute('aria-label','Themes');b.innerHTML=`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 1 0 0 18c2 0 1-3 3-3h3a3 3 0 0 0 3-3c0-7-4-12-9-12z"/><circle cx="8" cy="10" r="1"/><circle cx="13" cy="7" r="1"/></svg>`;b.onclick=store;(h.querySelector('#mn')?h.querySelector('#mn').before(b):h.append(b))}
 const tm=document.querySelector('#tm');if(tm&&!tm.querySelector('.zth')){const b=document.createElement('button');b.className='zth';b.textContent='Themes';b.onclick=()=>{tm.hidden=true;store()};tm.append(b)}
 paint()}
@@ -1012,5 +1016,35 @@ body,#app{font-family:Roboto,system-ui,sans-serif;-webkit-tap-highlight-color:tr
 #app .day{border-radius:20px;padding:4px 14px}
 #app .quick button{border-radius:18px}
 #app .info .about{border-radius:18px}
+</style>
+<style>
+/* chat top bar */
+#app .chat header{background:var(--top);border-radius:0;padding:8px 6px;gap:4px;box-shadow:0 1px 0 var(--l)}
+#app .chat header>button{padding:9px;flex:none}
+#app .chat header .av{width:42px;height:42px}
+#app .chat header .gr{min-width:0;flex:1;margin-left:4px}
+#app .chat header .gr b,#app .chat header .gr small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* message bar */
+#app .chat .bar{padding:6px 8px 8px;gap:6px;background:transparent}
+#app .chat .pill{border:0;min-height:50px;border-radius:26px}
+#app .chat .pill input:not([type=file]){border:0;background:transparent;box-shadow:none;outline:0}
+#app .chat:has(#menu) .pill [aria-label="Send video"]{display:none}
+/* contact profile */
+#app .pro{background:var(--bg);color:var(--t)}
+#app .pro button{color:var(--t)}
+#app .pro header{background:var(--c);border:0;box-shadow:0 1px 0 var(--l)}
+#app .pro header .rb,#app .pro header .sp{display:none}
+#app .pro small{color:var(--mu)}
+#app .pro .ring{width:120px;margin:12px auto 0}
+#app .pro .ring .av{width:120px;height:120px;border:0;box-shadow:none}
+#app .pro h2{font-size:24px;margin:10px 0 2px}
+#app .pro .on{color:var(--mu);font-size:14px;margin:0 0 2px}
+#app .pro .quad{margin:16px 0 12px}
+#app .pro .quad button{border:0;border-radius:16px;background:var(--c);color:var(--t)}
+#app .pro .quad svg,#app .pro .ib svg{color:var(--g)}
+#app .pro .card{background:var(--c);border:0;border-radius:16px}
+#app .pro .ib{border:0;background:transparent;width:32px;height:32px}
+#app .pro .danger button{color:#e5484d}
+#app .pro .danger button+button{border-top:1px solid var(--l)}
 </style>
 </body></html>
