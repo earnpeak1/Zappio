@@ -761,4 +761,98 @@ new MutationObserver(()=>{const other=[...document.querySelectorAll('[aria-label
 const need=!!openMenu()||(!other&&!!document.querySelector('nav')&&tab!=='chats');
 if(need&&!zb.isConnected)document.body.append(zb);else if(!need&&zb.isConnected)zb.remove()}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
 </script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600&family=Cinzel:wght@700&family=Comfortaa:wght@600&family=Dancing+Script:wght@700&family=Fredoka:wght@500&family=Orbitron:wght@700&family=Pacifico&family=Quicksand:wght@600&display=swap">
+<script>
+// ===== Zappio Theme Store =====
+(()=>{
+const C=(x,y,r,f)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`,P=(d,f,e='')=>`<path d="${d}" fill="${f}" ${e}/>`,E=(x,y,a,b,f,r=0)=>`<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="${f}" transform="rotate(${r} ${x} ${y})"/>`;
+const bear=(a,b)=>C(26,24,15,a)+C(74,24,15,a)+C(26,24,7,b)+C(74,24,7,b)+C(50,52,34,a)+E(50,65,17,13,b)+C(37,46,4,'#3b2317')+C(63,46,4,'#3b2317')+E(50,59,6,4,'#3b2317')+P('M42 68q8 8 16 0','none','stroke="#3b2317" stroke-width="3" stroke-linecap="round"')+C(27,61,6,'#ff8fa388')+C(73,61,6,'#ff8fa388');
+const M={bear,
+heart:(a,b)=>P('M50 88C5 58 2 30 24 18c13-7 22 0 26 10 4-10 13-17 26-10 22 12 19 40-26 70z',a)+E(31,32,9,5,b,-40),
+star:(a,b)=>P('M50 5l12 30 33 2-26 21 9 32-28-18-28 18 9-32L5 37l33-2z',a)+C(50,50,8,b),
+flower:(a,b)=>[0,72,144,216,288].map(r=>`<g transform="rotate(${r} 50 50)">${E(50,27,15,23,a)}</g>`).join('')+C(50,50,12,b),
+sprig:(a,b)=>P('M50 98Q45 60 52 20','none',`stroke="${b}" stroke-width="3"`)+[0,1,2,3,4,5].map(i=>E(i%2?61:40,14+i*10,9,6,a,i%2?35:-35)).join(''),
+crown:(a,b)=>P('M10 75L6 28l24 20 20-34 20 34 24-20-4 47z',a)+P('M10 80h80v9H10z',a)+C(50,62,7,b)+C(28,65,4,b)+C(72,65,4,b),
+leaf:(a,b)=>P('M12 88C10 40 40 10 90 10c0 50-30 82-78 78z',a)+P('M12 88L66 34','none',`stroke="${b}" stroke-width="4"`),
+cloud:(a,b)=>C(30,60,19,a)+C(52,46,25,a)+C(73,61,18,a)+P('M30 60h43v19H30z',a)+C(44,62,3,b)+C(60,62,3,b)+P('M47 68q5 5 10 0','none',`stroke="${b}" stroke-width="3"`),
+bolt:(a,b)=>P('M58 4L20 56h24l-6 40 42-56H54z','none',`stroke="${a}" stroke-width="5" stroke-linejoin="round"`)+C(78,76,5,b),
+planet:(a,b)=>C(50,50,26,a)+`<ellipse cx="50" cy="50" rx="46" ry="12" fill="none" stroke="${b}" stroke-width="5" transform="rotate(-20 50 50)"/>`,
+moon:(a,b)=>P('M62 6a46 46 0 1 0 32 66A40 40 0 0 1 62 6z',b)+`<g transform="translate(14 36) scale(.52)">${bear(a,'#fff3e0')}</g>`};
+// name, wall top, wall bottom, motif 1, motif 2, colour 1, colour 2, in bubble, out bubble, text, header, accent, font
+const T=[
+['Cute Teddy','#fff4e2','#f3d3ae','bear','heart','#c98a55','#ffe3c2','#fffaf3','#ffdcae','#4a2c17','#a86b3c','#8a5228','Fredoka'],
+['Love Pink','#ffe3ee','#ff9fc0','heart','flower','#ff4d88','#ffd0e1','#ffffff','#ffc2d8','#5b0f2e','#e0336f','#c2185b','Dancing Script'],
+['Galaxy Dream','#0b0b2e','#4b1d75','planet','star','#b388ff','#7ee8ff','#241e52','#5b3aa8','#f4f0ff','#1a1245','#b388ff','Quicksand'],
+['Lavender Cute','#f3ecff','#cdb8f5','sprig','flower','#9d7be0','#fff0a8','#ffffff','#e2d4ff','#35245c','#8a68cf','#6f4bb8','Comfortaa'],
+['Royal Luxury','#14101f','#3a1030','crown','star','#d9b25b','#8e1b45','#241c30','#5c4312','#fdf0cf','#1c1426','#d9b25b','Cinzel'],
+['Nature Love','#e9f7dc','#9fd08c','leaf','flower','#4f9d52','#fff1b8','#fffdf4','#d3f0b4','#1f3b1c','#3f7f43','#2e6b33','Quicksand'],
+['Cartoon Sky','#8fd6ff','#e8f8ff','cloud','star','#ffffff','#3b7fb5','#ffffff','#fff1a6','#123a5a','#2f9fe0','#1677b8','Baloo 2'],
+['Neon Cyber','#05060f','#11092b','bolt','star','#00f0ff','#ff2bd6','#0d1830','#2b0d38','#e8fdff','#0a0c1c','#00f0ff','Orbitron'],
+['Peach Blossom','#fff0e6','#ffc4a3','flower','leaf','#ff8f70','#ffe27a','#fffaf7','#ffd6c2','#5a2a1a','#e8765a','#b94f36','Pacifico'],
+['Dreamy Bear','#27305f','#7d6bb5','moon','star','#c99362','#ffe08a','#f4f1ff','#cfc3ff','#241d45','#343d75','#8d7be8','Fredoka']];
+const url=svg=>`url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+const art=(t,m,a=t[5],b=t[6])=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${M[m](a,b)}</svg>`;
+const cache=[];
+function wall(i){if(cache[i])return cache[i];const t=T[i],at=(m,x,y,s,r,o)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})" opacity="${o}">${M[m](t[5],t[6])}</g>`;
+let g='';for(let k=0;k<28;k++){const x=(k%4)*92+(Math.floor(k/4)%2?38:4),y=Math.floor(k/4)*88+30;g+=at(t[k%3?4:3],x,y+(k*13)%24,.24+(k%3)*.07,(k*47)%50-25,.42)}
+let dots='';for(let k=0;k<70;k++)dots+=C((k*97)%360,(k*151)%640,1+k%3*.7,k%2?t[6]:'#ffffff');
+const hero=at(t[3],205,480,1.55,-8,.9)+at(t[3],-28,525,1.1,14,.75)+at(t[4],132,580,.55,10,.85);
+let garland='<path d="M0 0Q90 46 180 8T360 0" fill="none" stroke="'+t[5]+'" stroke-width="2"/>';for(let k=0;k<7;k++)garland+=at(t[4],k*52+8,[6,20,18,0,2,14,6][k],.22,0,.95);
+return cache[i]=url(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 640" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${t[1]}"/><stop offset="1" stop-color="${t[2]}"/></linearGradient><radialGradient id="r"><stop stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="360" height="640" fill="url(#g)"/><circle cx="300" cy="90" r="150" fill="url(#r)"/><circle cx="30" cy="420" r="130" fill="url(#r)"/>${dots}${g}${hero}${garland}</svg>`)}
+const key=()=>'ztheme_'+me,get=()=>{try{return JSON.parse(localStorage[key()])||{}}catch(e){return{}}};
+const save=o=>{try{localStorage[key()]=JSON.stringify(o);paint()}catch(e){alert('Not enough space. Choose a smaller wallpaper')}};
+const font=t=>`'${t[12]}',sans-serif`;
+function css(i,w,s){const t=T[i],bg=w?`url("${w}")`:t?wall(i):'';let o='';
+if(bg)o+=`${s} .msgs{background:${bg} center/cover no-repeat!important}`;if(!t)return o;
+o+=`${s}{--tx:${t[9]};--sub:${t[9]}bb;--top:${t[10]}}
+${s} header{background:linear-gradient(120deg,${t[10]},${t[11]}66),${t[10]}!important;border-bottom:3px solid ${t[11]}!important}
+${s} header,${s} header button,${s} header b,${s} header small{color:#fff!important}
+${s} header::after{content:"";position:absolute;right:92px;bottom:-14px;width:30px;height:30px;background:${url(art(t,t[3]))};pointer-events:none;z-index:2}
+${s} .m{background:${t[7]}!important;color:${t[9]}!important;border-radius:20px!important;border:2px solid ${t[11]}55;box-shadow:0 3px 8px #0003;font-family:${t[12]==='Orbitron'||t[12]==='Cinzel'||t[12]==='Pacifico'||t[12]==='Dancing Script'?"'Quicksand',sans-serif":font(t)};position:relative;margin-top:7px}
+${s} .m.me{background:${t[8]}!important}
+${s} .m::after{content:"";position:absolute;top:-11px;left:-9px;width:20px;height:20px;background:${url(art(t,t[4]))};pointer-events:none}
+${s} .m.me::after{left:auto;right:-9px;background-image:${url(art(t,t[3]))}}
+${s} .m small,${s} .m .time{color:${t[9]}99!important}
+${s} header b,${s} h1{font-family:${font(t)}!important}
+${s} .bar{background:${t[10]}!important}${s} .bar input,${s} .bar textarea{background:${t[7]}!important;color:${t[9]}!important}${s} .bar .neon{background:${t[11]}!important}`;
+return o}
+function listCss(i){const t=T[i];if(!t)return'';const s='#app>main',dark=t[9][1]>'8';
+return `#app,body{background:${wall(i)} center/cover fixed!important}
+#app>header,#app>nav{background:${t[10]}!important;--tx:#fff;--sub:#ffffffaa;border-color:${t[11]}!important}
+#app>header *,#app>nav button{color:#fff!important}#app>header h1{font-family:${font(t)}!important;text-shadow:0 0 12px ${t[11]}}
+#app>nav button.on{background:${t[11]}55;border-radius:16px}
+${s}{--tx:${t[9]};--sub:${t[9]}bb}${s} .row{background:${t[7]}${dark?'dd':'d9'}!important;color:${t[9]}!important;border-radius:18px;margin:5px 8px;width:calc(100% - 16px);box-shadow:0 2px 8px #0002}`}
+let last='',el=document.createElement('style');document.head.append(el);
+function paint(){const o=typeof me!=='undefined'&&me?get():{},chat=document.querySelector('.chat');
+const i=o.chats?.[open]??o.all??-1,w=o.wall?.[open]||o.wall?.all||'',all=o.all??-1;
+if(chat)chat.dataset.zt='1';
+const k=[me,open,i,all,w.length,!!chat].join();if(k===last)return;last=k;
+el.textContent=listCss(all)+(chat?css(i,w,'.chat[data-zt]'):'')}
+function store(){const chatId=document.querySelector('.chat')?open:null,d=document.createElement('div');d.className='zstore';
+d.style.cssText='position:fixed;inset:0;z-index:60;background:#0f1216;color:#fff;overflow:auto;padding:14px';
+const close='<button aria-label="Back" style="background:none;border:0;color:#fff;font-size:26px">←</button>',btn=(a,l)=>`<button data-a="${a}" style="padding:12px;border:0;border-radius:22px;background:#1fa855;color:#fff;font-weight:700">${l}</button>`;
+const mini=(i,big)=>{const t=T[i];return `<div style="height:${big?'55vh':'190px'};background:${wall(i).replace(/"/g,'&quot;')} center/cover;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;font-family:${font(t).replace(/'/g,'')}">
+<div style="background:${t[10]};color:#fff;padding:8px 10px">${t[0]}</div><div style="flex:1;padding:12px 10px;color:${t[9]};font-size:13px">
+<p style="background:${t[7]};padding:8px 12px;border-radius:16px;width:max-content;max-width:80%">Hi! How are you?</p><p style="background:${t[8]};padding:8px 12px;border-radius:16px;width:max-content;margin-left:auto">Great ♥</p></div>${big?`<div style="background:${t[10]};color:#fff;padding:10px;display:flex;justify-content:space-around;font-size:12px"><span>Chats</span><span>Status</span><span>Community</span><span>Calls</span></div>`:''}</div>`};
+const grid=()=>{d.innerHTML=`<div style="display:flex;gap:10px;align-items:center">${close}<h2>Theme Store</h2></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${T.map((t,i)=>`<div data-t="${i}">${mini(i)}</div>`).join('')}</div>
+<div style="display:grid;gap:8px;margin-top:16px"><label style="padding:12px;text-align:center;border:1px solid #fff6;border-radius:22px">Wallpaper for all chats<input type="file" accept="image/*" data-w="all" hidden></label>${chatId?`<label style="padding:12px;text-align:center;border:1px solid #fff6;border-radius:22px">Wallpaper for this chat<input type="file" accept="image/*" data-w="${chatId}" hidden></label>${btn('rc','Reset this chat')}`:''}${btn('ra','Reset everything to default')}</div>`;
+d.querySelectorAll('[data-w]').forEach(f=>photo(f,900,src=>{const o=get();o.wall={...o.wall,[f.dataset.w]:src};save(o);d.remove()}))};
+d.onclick=e=>{const c=e.target.closest('[data-t]'),a=e.target.closest('[data-a]')?.dataset.a;
+if(e.target.closest('[aria-label=Back]'))return d.dataset.p?(delete d.dataset.p,grid()):d.remove();
+if(c){const i=+c.dataset.t;d.dataset.p=i;d.innerHTML=`${close}${mini(i,true)}<div style="display:grid;gap:8px;margin-top:14px">${btn('all','Apply to all chats')}${chatId?btn('one','Apply to this chat only'):''}</div>`;return}
+if(!a)return;const o=get(),i=+d.dataset.p;
+if(a==='all'){o.all=i;delete o.chats;delete o.wall}
+if(a==='one'){o.chats={...o.chats,[chatId]:i};delete o.wall?.[chatId]}
+if(a==='rc'){delete o.chats?.[chatId];delete o.wall?.[chatId]}
+if(a==='ra'){delete o.all;delete o.chats;delete o.wall}
+save(o);d.remove();if(a==='ra'||a==='all')shellIfList()};
+grid();document.body.append(d)}
+const shellIfList=()=>{last='';paint()};
+function add(){const h=document.querySelector('.chat header');
+if(h&&!h.querySelector('.zth')){const b=document.createElement('button');b.type='button';b.className='zth';b.setAttribute('aria-label','Themes');b.innerHTML=`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 1 0 0 18c2 0 1-3 3-3h3a3 3 0 0 0 3-3c0-7-4-12-9-12z"/><circle cx="8" cy="10" r="1"/><circle cx="13" cy="7" r="1"/></svg>`;b.onclick=store;(h.querySelector('#mn')?h.querySelector('#mn').before(b):h.append(b))}
+const tm=document.querySelector('#tm');if(tm&&!tm.querySelector('.zth')){const b=document.createElement('button');b.className='zth';b.textContent='Themes';b.onclick=()=>{tm.hidden=true;store()};tm.append(b)}
+paint()}
+new MutationObserver(add).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
 </body></html>
