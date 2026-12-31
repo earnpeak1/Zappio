@@ -121,7 +121,9 @@ main h3{text-transform:uppercase;letter-spacing:1px}
 .sview main{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0!important;overflow:hidden}
 .sview main img,.sview main video{width:100%;height:100%;max-height:100%;object-fit:contain;border-radius:0}
 .sbar{height:3px;margin:8px 10px 0;background:#fff4;border-radius:2px}.sbar i{display:block;height:100%;width:0;background:#fff}
-.s-aud{text-align:center}.s-aud svg{width:96px;height:96px}
+.s-aud{display:flex;flex-direction:column;align-items:center;gap:32px;width:100%;height:100%;justify-content:center;background:linear-gradient(160deg,#0f766e,#052e1a)}
+.s-aud .mic{width:120px;height:120px;border-radius:50%;background:#1fa855;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 16px #ffffff1a}.s-aud svg{width:60px;height:60px}
+.wave{display:flex;gap:4px;align-items:center;height:60px}.wave i{width:4px;border-radius:2px;background:#fffc;animation:wv .8s ease-in-out infinite alternate paused}.s-aud.on .wave i{animation-play-state:running}@keyframes wv{to{transform:scaleY(.35)}}
 </style>
 </head><body><div id="app"><div style="margin:auto;text-align:center"><img src="icon-192.png" alt="" width="96" height="96"><p style="margin-top:12px;color:var(--g)">Loading Zappio...</p></div></div>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -167,14 +169,14 @@ if(tab==='chats'){$('header').insertAdjacentHTML('beforeend',`<label class="file
 $('header').insertAdjacentHTML('afterend','<div class="top" id="tm" hidden><button id="ac">Add by code</button><button id="ng">New group</button><button id="co">Community</button><button id="stg">Settings</button></div>');
 $('main').innerHTML=`<input id="q" class="sb" type="search" autocomplete="off" name="zq" placeholder="Search"><div class="chips">${['All','Unread','Favorites','Groups'].map(x=>`<button data-f="${x}" class="${flt===x?'on':''}">${x}</button>`).join('')}</div><div id="list"></div>`;
 app.insertAdjacentHTML('beforeend','<button class="fab" id="fab" aria-label="New chat">+</button>');
-photo($('#hc'),700,src=>db.collection('status').doc(me).set({src,at:FV.serverTimestamp()}).then(()=>alert('Status added')).catch(fail));
+photo($('#hc'),700,src=>putStatus({src}));
 const menu=()=>$('#tm').hidden=!$('#tm').hidden;$('#more').onclick=menu;$('#fab').onclick=addContact;
 [['#ac',addContact],['#ng',newGroup],['#co',community],['#stg',()=>{tab='settings';shell()}]].forEach(([x,f])=>$(x).onclick=()=>{menu();f()});
 app.querySelectorAll('[data-f]').forEach(c=>c.onclick=()=>{flt=c.dataset.f;app.querySelectorAll('[data-f]').forEach(x=>x.classList.toggle('on',x===c));list()});
 $('#q').value=find;$('#q').oninput=e=>{find=e.target.value;list()}}
 else if(tab==='community'){$('main').innerHTML='<button class="neon" id="nc">Create or join community</button><div id="list"></div>';$('#nc').onclick=community}
 else $('main').innerHTML=(tab==='status'?`<label class="st-me"><span class="st-av">${av(users[me]||my)}<i>+</i></span><span><b>Add status</b><small>Photo, disappears after 24 hours</small></span><input type="file" accept="image/*" id="st" hidden></label><div class="st-fab"><button id="s_t" aria-label="Text status"><b>Aa</b><span>Text</span></button><label>${ic('cam')}<span>Video</span><input type="file" accept="video/*" id="s_v" hidden></label><button id="s_a" class="main">${ic('mic')}<span>Voice</span></button></div><h4 class="st-h">Recent updates</h4>`:'')+'<div id="list"></div>';
-if(tab==='status')photo($('#st'),700,src=>db.collection('status').doc(me).set({src,at:FV.serverTimestamp()}).catch(fail));
+if(tab==='status')photo($('#st'),700,src=>putStatus({src}));
 if(tab==='status')statusButtons();
 list()}
 
@@ -192,7 +194,7 @@ function publish(n){const put=(k,ref,d)=>{const s=JSON.stringify(d);if(sent[k]==
 put('pub',db.collection('pub').doc(me),{name:n.name||'User',act:n.act||null});
 for(const [k,f] of Object.entries(PARTS)){if(k==='seen'&&!n.seen)continue;put(k,db.collection('card').doc(me).collection('f').doc(k),Object.fromEntries(f.map(x=>[x,n[x]??null])))}}
 function watch(id){if(watched[id])return;const redraw=()=>{list();if(open)head();refresh()};
-const status=db.collection('status').doc(id).onSnapshot(d=>{if(d.exists)stats[id]=d.data();redraw()},()=>{});
+const status=db.collection('status').doc(id).onSnapshot(d=>{if(d.exists)stats[id]=d.data();else delete stats[id];redraw()},()=>{delete stats[id];redraw()});
 if(id===me){watched[id]=[status,db.collection('users').doc(id).onSnapshot(d=>{if(!d.exists)return;my=users[me]=d.data();my.light??=true;app.className=my.light?'light':'';(my.contacts||[]).forEach(watch);publish(my);redraw()},fail)];return}
 const got={pub:{}},merge=()=>{users[id]={name:'User',...Object.assign({},...Object.values(got))};redraw()};
 watched[id]=[status,db.collection('pub').doc(id).onSnapshot(d=>{if(!d.exists)return;const old=got.pub,n=d.data();if(old.name&&n.act&&n.act.at!==old.act?.at){actAt[id]=Date.now();setTimeout(()=>{list();head()},7500)}got.pub=n;merge()},()=>{}),
@@ -211,9 +213,7 @@ const mr=box.querySelector('#mr');if(mr)mr.onclick=()=>{const r=sheet(`<header><
 box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>chat(b.dataset.id))}
 if(tab==='status'){const l=Object.entries(stats).filter(([i,x])=>(i===me||(my.contacts||[]).includes(i))&&users[i]&&Date.now()-ms(x.at)<864e5);
 box.innerHTML=l.map(([i,x])=>`<button class="row" data-id="${i}"><span class="st-ring">${av(users[i])}</span><span class="gr"><b>${i===me?'My status':esc(users[i].name)}</b><small>${fmt(ms(x.at))}</small></span></button>`).join('')||'<small>No status in the last 24 hours</small>';
-box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>{const u=b.dataset.id,x=stats[u],v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button>${av(users[u])}<span class="gr"><b>${u===me?'My status':esc(users[u].name)}</b><small>${fmt(ms(x.at))}</small></span></header><main>${statusBody(x)}</main>${u===me?'':'<form class="bar"><input placeholder="Reply..." required><button class="neon" aria-label="Send">'+ic('send')+'</button></form>'}`);v.querySelector('#x').onclick=()=>v.remove();playStatus(v);statusViews(v,u);const inp=v.querySelector('form input');if(inp)inp.onfocus=()=>{v.dataset.hold='1';v.querySelector('video,audio')?.pause()};
-const f=v.querySelector('form'),who=b.dataset.id;if(f)f.onsubmit=e=>{e.preventDefault();const text=f.querySelector('input').value.trim();if(!text)return;const c=document.createElement('canvas'),im=v.querySelector('.big')||Object.assign(c,{width:100,height:100}),r=Math.min(1,100/Math.max(im.naturalWidth,im.naturalHeight,1));c.width=im.naturalWidth*r;c.height=im.naturalHeight*r;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-db.collection('messages').add({p:[me,who],from:me,to:who,text,img:'',st:0,at:FV.serverTimestamp(),q:{n:users[who].name+' • Status',t:stats[who].kind==='video'?'Video':stats[who].kind==='audio'?'Voice':'Photo',img:c.toDataURL('image/jpeg',.6)}}).then(()=>{v.remove();tab='chats';shell();chat(who)}).catch(()=>alert('Message not sent'))}})}
+box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>openStatus(b.dataset.id))}
 if(tab==='community'){box.innerHTML=Object.keys(G).filter(i=>G[i].type==='community').map(i=>`<button class="row" data-id="${i}">${av(G[i])}<span class="gr"><b>${esc(G[i].name)}</b><small>${G[i].members.length} members</small></span></button>`).join('')||'<small>No communities yet</small>';box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>chat(b.dataset.id))}
 if(tab==='calls'){let h=[];try{h=JSON.parse(localStorage['calls'+me]||'[]')}catch(e){}
 box.innerHTML=h.length?'<button class="clr">Clear all history</button>'+h.map((c,i)=>`<div class="crow">${ic(c.v?'video':'call')}<span class="gr"><b>${esc(c.name)}</b><small>${c.dir}, ${fmt(c.at)}</small></span><button data-del="${i}" aria-label="Delete">${ic('trash')}</button></div>`).join(''):'<small>Open a chat to start a call</small>';
@@ -601,16 +601,18 @@ p.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.c)sho
 v.querySelector('#em').onclick=()=>{p.hidden=!p.hidden;if(!p.hidden)tx.blur()};tx.onfocus=()=>p.hidden=true}
 // Video status: free Cloudinary account, unsigned upload preset
 const CLOUD_NAME='oycvlxko',UPLOAD_PRESET='zappio_status';
-const putStatus=o=>db.collection('status').doc(me).set({...o,at:FV.serverTimestamp()}).then(()=>alert('Status added')).catch(fail);
+function putStatus(o){const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:50;overflow:auto;background:var(--top,#fff);padding:20px';
+d.innerHTML=`<h3>Who can see this status?</h3><select style="width:100%;padding:12px"><option value="">All contacts</option><option value="only">Only selected</option><option value="hide">Hide from selected</option></select><div>${(my.contacts||[]).map(i=>`<label class="row"><input type="checkbox" value="${esc(i)}"><span class="gr">${esc(info(i).name)}</span></label>`).join('')}</div><button class="neon" data-p>Post</button> <button aria-label="Back" style="padding:12px">Cancel</button>`;
+const sel=d.querySelector('select'),box=d.querySelector('div');box.hidden=true;sel.onchange=()=>box.hidden=!sel.value;
+d.querySelector('[aria-label=Back]').onclick=()=>d.remove();
+d.querySelector('[data-p]').onclick=()=>{const k=sel.value,ids=[...d.querySelectorAll(':checked')].map(c=>c.value);if(k&&!ids.length)return alert('Select at least one contact');d.remove();
+db.collection('status').doc(me).set({...o,...(k?{[k]:ids}:{}),at:FV.serverTimestamp()}).then(()=>alert('Status added')).catch(fail)};document.body.append(d)}
 function statusBody(x){const m=String(x.media||'');
-if(x.kind==='audio'&&m.startsWith('data:audio'))return `<div class="s-aud">${ic('mic')}<p>Voice status</p><audio src="${esc(m)}"></audio></div>`;
+if(x.kind==='audio'&&m.startsWith('data:audio'))return `<div class="s-aud"><div class="mic">${ic('mic')}</div><div class="wave">${Array.from({length:32},(_,i)=>`<i style="height:${12+(i*37)%44}px;animation-delay:${i%7*.1}s"></i>`).join('')}</div><audio src="${esc(m)}"></audio></div>`;
 if(x.kind==='video'&&m.startsWith('https://res.cloudinary.com/'))return `<video playsinline src="${esc(m)}"></video>`;
 return `<img class="big" alt="Status" src="${pic(x.src)}">`}
 function statusButtons(){
-$('#s_t').onclick=()=>{const t=(prompt('Type your status')||'').trim().slice(0,200);if(!t)return;const c=document.createElement('canvas'),g=c.getContext('2d');c.width=600;c.height=800;
-g.fillStyle='#078a39';g.fillRect(0,0,600,800);g.fillStyle='#fff';g.font='bold 40px sans-serif';g.textAlign='center';
-const lines=[''];for(const ch of t){if(ch==='\n'||g.measureText(lines.at(-1)+ch).width>520)lines.push('');if(ch!=='\n')lines[lines.length-1]+=ch}
-lines.forEach((l,i)=>g.fillText(l,300,400+(i-(lines.length-1)/2)*52));putStatus({src:c.toDataURL('image/jpeg',.8)})};
+$('#s_t').onclick=textStatus;
 let mr;$('#s_a').onclick=async()=>{const b=$('#s_a');if(mr?.state==='recording')return mr.stop();
 try{const st=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];mr=new MediaRecorder(st,{audioBitsPerSecond:24000});
 mr.ondataavailable=e=>parts.push(e.data);const timer=setTimeout(()=>mr.state==='recording'&&mr.stop(),120000);
@@ -621,10 +623,11 @@ if(f.size>100e6)return alert('Video is too big (100 MB maximum)');
 const v=document.createElement('video');v.preload='metadata';v.onloadedmetadata=async()=>{URL.revokeObjectURL(v.src);if(v.duration>121)return alert('Video must be 2 minutes or less');
 alert('Uploading video, please wait');try{const body=new FormData();body.append('file',f);body.append('upload_preset',UPLOAD_PRESET);
 const j=await(await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`,{method:'POST',body})).json();if(!j.secure_url)throw new Error(j.error?.message||'Upload failed');putStatus({kind:'video',media:j.secure_url})}catch(x){fail(x)}};v.src=URL.createObjectURL(f)}}
-function playStatus(v){v.classList.add('sview');v.insertAdjacentHTML('afterbegin','<div class="sbar"><i></i></div>');
+function playStatus(v){const done=()=>{v.remove();v.next?.()};v.classList.add('sview');v.insertAdjacentHTML('afterbegin','<div class="sbar"><i></i></div>');
 const bar=v.querySelector('.sbar i'),main=v.querySelector('main'),m=main.querySelector('video,audio');
-if(m){m.autoplay=true;m.play().catch(()=>{});main.onclick=()=>m.paused?m.play():m.pause();m.ontimeupdate=()=>bar.style.width=(m.currentTime/m.duration*100||0)+'%';m.onended=()=>{if(!v.dataset.hold)v.remove()};return}
-let done=0;const t=setInterval(()=>{if(!v.isConnected)return clearInterval(t);if(v.dataset.hold)return;if(v.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;done+=1;bar.style.width=done+'%';if(done>=100){clearInterval(t);v.remove()}},60)}
+if(m){m.onplay=m.onpause=()=>main.querySelector('.s-aud')?.classList.toggle('on',!m.paused);m.autoplay=true;m.play().catch(()=>{});m.ontimeupdate=()=>bar.style.width=(m.currentTime/m.duration*100||0)+'%';m.onended=()=>{if(!v.dataset.hold)done()};tap();return}
+tap();let n=0;const t=setInterval(()=>{if(!v.isConnected)return clearInterval(t);if(v.dataset.hold)return;if(v.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;n+=1;bar.style.width=n+'%';if(n>=100){clearInterval(t);done()}},60)
+function tap(){main.onclick=e=>{const f=e.clientX/innerWidth;if(f<.33){v.remove();v.prev?.()}else if(f>.66||!m)done();else m.paused?m.play():m.pause()}}}
 // Record who saw a status, and show the list to its owner
 function statusViews(v,u){
 if(u!==me){db.collection('status').doc(u).update({['views.'+me]:Date.now()}).catch(()=>{});return}
@@ -647,6 +650,23 @@ if(g&&!g.members.includes(me)&&g.members.length>=MAX)return alert('This group is
 await groupDoc(id).update({members:FV.arrayUnion(me)});alert('You joined'+(g?' '+g.name:' the group'))}catch(e){alert('Could not join. The link may be wrong')}}
 const fromLink=new URLSearchParams(location.search).get('join');if(fromLink){localStorage.zjoin=fromLink;history.replaceState(null,'',location.pathname)}
 function joinPending(){const id=localStorage.zjoin;if(!id||!/^[\w-]+$/.test(id))return;delete localStorage.zjoin;if(confirm('Join this group?'))joinGroup(id)}
+function openStatus(u){if(!stats[u]||!users[u])return;const b={dataset:{id:u}},x=stats[u],v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button>${av(users[u])}<span class="gr"><b>${u===me?'My status':esc(users[u].name)}</b><small>${fmt(ms(x.at))}</small></span></header><main>${statusBody(x)}</main>${u===me?'':'<form class="bar"><input placeholder="Reply..." required><button class="neon" aria-label="Send">'+ic('send')+'</button></form>'}`);v.querySelector('#x').onclick=()=>v.remove();playStatus(v);const order=statusList().map(e=>e[0]),at=order.indexOf(u);v.next=()=>{if(order[at+1])openStatus(order[at+1])};v.prev=()=>openStatus(order[at-1]||u);
+if(u===me){const del=document.createElement('button');del.type='button';del.textContent='Delete';del.style.cssText='background:none;border:0;color:#ff6b6b;font-weight:700';del.onclick=()=>{v.dataset.hold='1';v.querySelector('video,audio')?.pause();if(!confirm('Delete this status?'))return delete v.dataset.hold;db.collection('status').doc(me).delete().then(()=>{delete stats[me];v.remove();list()}).catch(fail)};v.querySelector('header').append(del)}statusViews(v,u);const inp=v.querySelector('form input');if(inp)inp.onfocus=()=>{v.dataset.hold='1';v.querySelector('video,audio')?.pause()};
+const f=v.querySelector('form'),who=b.dataset.id;if(f)f.onsubmit=e=>{e.preventDefault();const text=f.querySelector('input').value.trim();if(!text)return;const c=document.createElement('canvas'),im=v.querySelector('.big')||Object.assign(c,{width:100,height:100}),r=Math.min(1,100/Math.max(im.naturalWidth,im.naturalHeight,1));c.width=im.naturalWidth*r;c.height=im.naturalHeight*r;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+db.collection('messages').add({p:[me,who],from:me,to:who,text,img:'',st:0,at:FV.serverTimestamp(),q:{n:users[who].name+' • Status',t:stats[who].kind==='video'?'Video':stats[who].kind==='audio'?'Voice':'Photo',img:c.toDataURL('image/jpeg',.6)}}).then(()=>{v.remove();tab='chats';shell();chat(who)}).catch(()=>alert('Message not sent'))}}
+const statusList=()=>Object.entries(stats).filter(([i,x])=>(i===me||(my.contacts||[]).includes(i))&&users[i]&&Date.now()-ms(x.at)<864e5);
+function textStatus(){const colors=['#078a39','#1d4ed8','#7c3aed','#be123c','#c2410c','#111827','#0f766e'],fonts=['sans-serif','serif','monospace','cursive','fantasy'];let c=0,f=0,bold=true;
+const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:45;display:flex;flex-direction:column;padding:16px;color:#fff';
+const pill='style="background:#0005;color:#fff;border:0;border-radius:22px;padding:10px 16px;font-weight:700"';
+d.innerHTML=`<div style="display:flex;gap:8px;justify-content:space-between"><button aria-label="Back" ${pill}>✕</button><span><button data-k="c" ${pill}>🎨</button> <button data-k="f" ${pill}>Font</button> <button data-k="b" ${pill}><b>B</b></button></span></div><textarea maxlength="200" dir="auto" placeholder="Type a status" style="flex:1;background:none;border:0;outline:0;resize:none;color:#fff;text-align:center;font-size:30px;padding-top:25vh"></textarea><button data-k="p" ${pill}>Post ➤</button>`;
+const t=d.querySelector('textarea'),paint=()=>{d.style.background=colors[c];t.style.fontFamily=fonts[f];t.style.fontWeight=bold?'700':'400'};paint();
+d.querySelector('[aria-label=Back]').onclick=()=>d.remove();
+d.onclick=e=>{const k=e.target.closest('[data-k]')?.dataset.k;if(!k)return;if(k==='c')c=(c+1)%colors.length;if(k==='f')f=(f+1)%fonts.length;if(k==='b')bold=!bold;paint();
+if(k==='p'){const text=t.value.trim();if(!text)return;const cv=document.createElement('canvas'),g=cv.getContext('2d');cv.width=600;cv.height=900;g.fillStyle=colors[c];g.fillRect(0,0,600,900);
+g.fillStyle='#fff';g.textAlign='center';g.direction=/[\u0600-\u06ff]/.test(text)?'rtl':'ltr';g.font=(bold?'bold ':'')+'40px '+fonts[f];
+const lines=[];for(const part of text.split('\n')){let l='';for(let w of part.split(' ')){const n=l?l+' '+w:w;if(g.measureText(n).width<=520){l=n;continue}if(l)lines.push(l);while(g.measureText(w).width>520){let i=w.length-1;while(g.measureText(w.slice(0,i)).width>520)i--;lines.push(w.slice(0,i));w=w.slice(i)}l=w}lines.push(l)}
+lines.forEach((l,i)=>g.fillText(l,300,450+(i-(lines.length-1)/2)*52));d.remove();putStatus({src:cv.toDataURL('image/jpeg',.8)})}};
+document.body.append(d);t.focus()}
 const full=html=>{const d=document.createElement('div');d.className='full';d.innerHTML=html;app.append(d);return d};
 function editPhoto(input,send){input.onchange=()=>{const f=input.files[0];input.value='';if(!f)return;const img=new Image();img.onload=()=>{
 const d=full('<div class="bar"><button data-a="x" aria-label="Close">'+ic('x')+'</button><button data-a="rot">'+ic('rot')+' Rotate</button><button data-a="pen">'+ic('pen')+' Draw</button><button data-a="txt">Aa Text</button><button data-a="crop">Crop</button><button data-a="stk">😀</button><button data-a="undo" aria-label="Undo">'+ic('undo')+'</button></div><canvas></canvas><div class="bar"><input type="text" placeholder="Add a caption..." maxlength="500"><button data-a="once">'+ic('once')+' Once</button><button data-a="send" class="on" aria-label="Send">'+ic('send')+'</button></div>');
