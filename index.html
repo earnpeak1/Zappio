@@ -159,8 +159,9 @@ const menu=()=>$('#tm').hidden=!$('#tm').hidden;$('#more').onclick=menu;$('#fab'
 app.querySelectorAll('[data-f]').forEach(c=>c.onclick=()=>{flt=c.dataset.f;app.querySelectorAll('[data-f]').forEach(x=>x.classList.toggle('on',x===c));list()});
 $('#q').value=find;$('#q').oninput=e=>{find=e.target.value;list()}}
 else if(tab==='community'){$('main').innerHTML='<button class="neon" id="nc">Create or join community</button><div id="list"></div>';$('#nc').onclick=community}
-else $('main').innerHTML=(tab==='status'?file('st',`<span class="row">${ic('status')} Add photo status</span>`):'')+'<div id="list"></div>';
+else $('main').innerHTML=(tab==='status'?file('st',`<span class="row">${ic('status')} Add photo status</span>`)+'<div class="row"><button id="s_t">Aa Text</button><button id="s_a">'+ic('mic')+' Voice</button><label class="file">Video<input type="file" accept="video/*" id="s_v" hidden></label></div>':'')+'<div id="list"></div>';
 if(tab==='status')photo($('#st'),700,src=>db.collection('status').doc(me).set({src,at:FV.serverTimestamp()}).catch(fail));
+if(tab==='status')statusButtons();
 list()}
 
 let G={},watched={},rec,reply=null,unread={},flt='All',shown=null;
@@ -196,7 +197,7 @@ const mr=box.querySelector('#mr');if(mr)mr.onclick=()=>{const r=sheet(`<header><
 box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>chat(b.dataset.id))}
 if(tab==='status'){const l=Object.entries(stats).filter(([i,x])=>(i===me||(my.contacts||[]).includes(i))&&users[i]&&Date.now()-ms(x.at)<864e5);
 box.innerHTML=l.map(([i,x])=>`<button class="row" data-id="${i}">${av(users[i])}<span class="gr"><b>${i===me?'My status':esc(users[i].name)}</b><small>${fmt(ms(x.at))}</small></span></button>`).join('')||'<small>No status in the last 24 hours</small>';
-box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>{const v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><b>${esc(users[b.dataset.id].name)}</b></header><main><img class="big" alt="Status" src="${pic(stats[b.dataset.id].src)}"></main>${b.dataset.id===me?'':'<form class="bar"><input placeholder="Reply to status" required><button class="neon" aria-label="Send">'+ic('send')+'</button></form>'}`);v.querySelector('#x').onclick=()=>v.remove();
+box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>{const v=sheet(`<header><button id="x" aria-label="Back">${ic('back')}</button><b>${esc(users[b.dataset.id].name)}</b></header><main>${statusBody(stats[b.dataset.id])}</main>${b.dataset.id===me||stats[b.dataset.id].media?'':'<form class="bar"><input placeholder="Reply to status" required><button class="neon" aria-label="Send">'+ic('send')+'</button></form>'}`);v.querySelector('#x').onclick=()=>v.remove();
 const f=v.querySelector('form'),who=b.dataset.id;if(f)f.onsubmit=e=>{e.preventDefault();const text=f.querySelector('input').value.trim();if(!text)return;const c=document.createElement('canvas'),im=v.querySelector('.big'),r=Math.min(1,100/Math.max(im.naturalWidth,im.naturalHeight,1));c.width=im.naturalWidth*r;c.height=im.naturalHeight*r;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
 db.collection('messages').add({p:[me,who],from:me,to:who,text,img:'',st:0,at:FV.serverTimestamp(),q:{n:users[who].name+' • Status',t:'Photo',img:c.toDataURL('image/jpeg',.6)}}).then(()=>{v.remove();tab='chats';shell();chat(who)}).catch(()=>alert('Message not sent'))}})}
 if(tab==='community'){box.innerHTML=Object.keys(G).filter(i=>G[i].type==='community').map(i=>`<button class="row" data-id="${i}">${av(G[i])}<span class="gr"><b>${esc(G[i].name)}</b><small>${G[i].members.length} members</small></span></button>`).join('')||'<small>No communities yet</small>';box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>chat(b.dataset.id))}
@@ -583,18 +584,44 @@ p.innerHTML='<div class="etabs">'+Object.keys(CATS).map((c,i)=>'<button type="bu
 const g=p.querySelector('.egrid'),show=c=>{p.querySelectorAll('[data-c]').forEach(b=>b.classList.toggle('on',b.dataset.c===c));g.innerHTML=emos(c).map(e=>'<button type="button">'+e+'</button>').join('');g.scrollTop=0};show('😀');
 p.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.c)show(b.dataset.c);else{tx.value+=b.textContent;tx.oninput()}};
 v.querySelector('#em').onclick=()=>{p.hidden=!p.hidden;if(!p.hidden)tx.blur()};tx.onfocus=()=>p.hidden=true}
+// Video status: free Cloudinary account, unsigned upload preset
+const CLOUD_NAME='oycvlxko',UPLOAD_PRESET='zappio_status';
+const putStatus=o=>db.collection('status').doc(me).set({...o,at:FV.serverTimestamp()}).then(()=>alert('Status added')).catch(fail);
+function statusBody(x){const m=String(x.media||'');
+if(x.kind==='audio'&&m.startsWith('data:audio'))return `<audio controls src="${esc(m)}" style="width:100%"></audio>`;
+if(x.kind==='video'&&m.startsWith('https://res.cloudinary.com/'))return `<video controls playsinline src="${esc(m)}" style="width:100%;max-height:70vh"></video>`;
+return `<img class="big" alt="Status" src="${pic(x.src)}">`}
+function statusButtons(){
+$('#s_t').onclick=()=>{const t=(prompt('Type your status')||'').trim().slice(0,200);if(!t)return;const c=document.createElement('canvas'),g=c.getContext('2d');c.width=600;c.height=800;
+g.fillStyle='#078a39';g.fillRect(0,0,600,800);g.fillStyle='#fff';g.font='bold 40px sans-serif';g.textAlign='center';
+const lines=[''];for(const ch of t){if(ch==='\n'||g.measureText(lines.at(-1)+ch).width>520)lines.push('');if(ch!=='\n')lines[lines.length-1]+=ch}
+lines.forEach((l,i)=>g.fillText(l,300,400+(i-(lines.length-1)/2)*52));putStatus({src:c.toDataURL('image/jpeg',.8)})};
+let mr;$('#s_a').onclick=async()=>{const b=$('#s_a');if(mr?.state==='recording')return mr.stop();
+try{const st=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];mr=new MediaRecorder(st,{audioBitsPerSecond:24000});
+mr.ondataavailable=e=>parts.push(e.data);const timer=setTimeout(()=>mr.state==='recording'&&mr.stop(),120000);
+mr.onstop=()=>{clearTimeout(timer);st.getTracks().forEach(k=>k.stop());b.textContent='Voice';const f=new FileReader();f.onload=()=>f.result.length<900000?putStatus({kind:'audio',media:f.result}):alert('Recording is too long');f.readAsDataURL(new Blob(parts,{type:'audio/webm'}))};
+mr.start();b.textContent='Stop and post'}catch(e){fail(e)}};
+$('#s_v').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(!CLOUD_NAME||!UPLOAD_PRESET)return alert('Video status is not set up yet');
+if(f.size>100e6)return alert('Video is too big (100 MB maximum)');
+const v=document.createElement('video');v.preload='metadata';v.onloadedmetadata=async()=>{URL.revokeObjectURL(v.src);if(v.duration>121)return alert('Video must be 2 minutes or less');
+alert('Uploading video, please wait');try{const body=new FormData();body.append('file',f);body.append('upload_preset',UPLOAD_PRESET);
+const j=await(await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`,{method:'POST',body})).json();if(!j.secure_url)throw new Error(j.error?.message||'Upload failed');putStatus({kind:'video',media:j.secure_url})}catch(x){fail(x)}};v.src=URL.createObjectURL(f)}}
 const full=html=>{const d=document.createElement('div');d.className='full';d.innerHTML=html;app.append(d);return d};
 function editPhoto(input,send){input.onchange=()=>{const f=input.files[0];input.value='';if(!f)return;const img=new Image();img.onload=()=>{
-const d=full('<div class="bar"><button data-a="x" aria-label="Close">'+ic('x')+'</button><button data-a="rot">'+ic('rot')+' Rotate</button><button data-a="pen">'+ic('pen')+' Draw</button><button data-a="txt">Aa Text</button><button data-a="undo" aria-label="Undo">'+ic('undo')+'</button></div><canvas></canvas><div class="bar"><input type="text" placeholder="Add a caption..." maxlength="500"><button data-a="once">'+ic('once')+' Once</button><button data-a="send" class="on" aria-label="Send">'+ic('send')+'</button></div>');
+const d=full('<div class="bar"><button data-a="x" aria-label="Close">'+ic('x')+'</button><button data-a="rot">'+ic('rot')+' Rotate</button><button data-a="pen">'+ic('pen')+' Draw</button><button data-a="txt">Aa Text</button><button data-a="crop">Crop</button><button data-a="stk">😀</button><button data-a="undo" aria-label="Undo">'+ic('undo')+'</button></div><canvas></canvas><div class="bar"><input type="text" placeholder="Add a caption..." maxlength="500"><button data-a="once">'+ic('once')+' Once</button><button data-a="send" class="on" aria-label="Send">'+ic('send')+'</button></div>');
 const c=d.querySelector('canvas'),x=c.getContext('2d'),r=Math.min(1,900/Math.max(img.width,img.height));c.width=img.width*r;c.height=img.height*r;x.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);
-let pen=false,down=false,once=false;const hist=[],keep=()=>{hist.push([c.width,c.height,x.getImageData(0,0,c.width,c.height)]);if(hist.length>8)hist.shift()};
+let pen=false,down=false,once=false,crop=false,from=null,stk='';const hist=[],keep=()=>{hist.push([c.width,c.height,x.getImageData(0,0,c.width,c.height)]);if(hist.length>8)hist.shift()};
 const pt=e=>{const b=c.getBoundingClientRect();return[(e.clientX-b.left)*c.width/b.width,(e.clientY-b.top)*c.height/b.height]};
-c.onpointerdown=e=>{if(!pen)return;keep();down=true;x.strokeStyle='#ff2d55';x.lineWidth=c.width/90;x.lineCap='round';x.beginPath();x.moveTo(...pt(e))};
-c.onpointermove=e=>{if(down){x.lineTo(...pt(e));x.stroke()}};c.onpointerup=c.onpointercancel=()=>down=false;
+c.style.touchAction='none';c.onpointerdown=e=>{if(stk){keep();x.font=c.width/6+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(stk,...pt(e));stk='';return}
+if(crop){from=pt(e);c.setPointerCapture(e.pointerId);return}if(!pen)return;keep();down=true;x.strokeStyle='#ff2d55';x.lineWidth=c.width/90;x.lineCap='round';x.beginPath();x.moveTo(...pt(e))};
+c.onpointermove=e=>{if(down){x.lineTo(...pt(e));x.stroke()}};c.onpointerup=e=>{down=false;if(!from)return;const [ax,ay]=from,[bx,by]=pt(e);from=null;crop=false;d.querySelector('[data-a=crop]').classList.remove('on');
+const l=Math.max(0,Math.min(ax,bx)),t=Math.max(0,Math.min(ay,by)),w=Math.min(c.width,Math.max(ax,bx))-l,h=Math.min(c.height,Math.max(ay,by))-t;if(w<20||h<20)return;keep();const cut=x.getImageData(l,t,w,h);c.width=cut.width;c.height=cut.height;x.putImageData(cut,0,0)};c.onpointercancel=()=>{down=false;from=null};
 d.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
 if(a==='x')d.remove();if(a==='pen'){pen=!pen;b.classList.toggle('on',pen)}if(a==='once'){once=!once;b.classList.toggle('on',once)}
 if(a==='undo'&&hist.length){const [w,h,data]=hist.pop();c.width=w;c.height=h;x.putImageData(data,0,0)}
 if(a==='rot'){keep();const t=document.createElement('canvas');t.width=c.height;t.height=c.width;const y=t.getContext('2d');y.translate(t.width,0);y.rotate(Math.PI/2);y.drawImage(c,0,0);c.width=t.width;c.height=t.height;x.drawImage(t,0,0)}
+if(a==='crop'){crop=!crop;pen=false;d.querySelector('[data-a=pen]').classList.remove('on');b.classList.toggle('on',crop);if(crop)alert('Drag your finger over the part you want to keep')}
+if(a==='stk'){const v=prompt('Type one emoji, then tap the photo to place it','😂');if(v){stk=v;crop=false}}
 if(a==='txt'){const s=prompt('What do you want to write on the photo?');if(s){keep();x.font='bold '+c.width/12+'px sans-serif';x.textAlign='center';x.lineWidth=c.width/150;x.strokeStyle='#000';x.fillStyle='#fff';x.strokeText(s,c.width/2,c.height/2);x.fillText(s,c.width/2,c.height/2)}}
 if(a==='send'){const k=Math.min(1,700/Math.max(c.width,c.height)),o=document.createElement('canvas');o.width=c.width*k;o.height=c.height*k;o.getContext('2d').drawImage(c,0,0,o.width,o.height);
 const data=o.toDataURL('image/jpeg',.7),cap=d.querySelector('input').value.trim();send(once?{img:data,once:true}:{img:data,text:cap});d.remove()}}};
@@ -609,7 +636,7 @@ const baseThread=thread;
 thread=function(){baseThread();const box=$('.msgs');if(!box||!open)return;const cut=+pref('cleared_'+open,'0');
 box.querySelectorAll('[data-m]').forEach(el=>{const m=msgs.find(x=>x.id===el.dataset.m);if(!m)return;if(m.time<=cut)return el.remove();const t=el.querySelector('.time');
 if(m.once){el.querySelector('img[alt=Photo]')?.remove();const b=document.createElement('button');b.type='button';const gone=!m.img||seenOnce(m.id);
-b.innerHTML=ic('once')+(m.from===me?' View once photo':gone?' Opened':' Photo - tap to view');t.before(b);b.onclick=e=>{e.stopPropagation();if(m.from!==me&&!gone)viewOnce(m)}}
+b.innerHTML=ic('once')+(m.from===me?(m.img?' View once photo':' Opened'):gone?' Opened':' Photo - tap to view');t.before(b);b.onclick=e=>{e.stopPropagation();if(m.from!==me&&!gone)viewOnce(m)}}
 else if(m.text&&m.text.length<=16&&/^(\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0f|\s)+$/u.test(m.text))el.classList.add('jumbo');
 else if(/^(Location:|\u{1F4CD}) /u.test(m.text||'')){const a=el.querySelector('a');if(a){a.previousSibling?.remove();a.insertAdjacentHTML('afterbegin',ic('pin')+' ')}}
 if(m.img&&m.text&&!m.once){const s=document.createElement('div');s.textContent=m.text;t.before(s)}});
@@ -641,5 +668,20 @@ box.style.cssText='position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.75);
 box.innerHTML=`<div role="dialog" aria-label="Update" style="background:#fff;color:#111;border-radius:18px;padding:24px;width:100%;max-width:320px;text-align:center"><h2 style="margin:0 0 8px">New update</h2><p style="margin:0 0 18px">A new version of Zappio is ready.</p><a href="https://github.com/${REPO}/releases/latest/download/Zappio.apk" style="display:block;padding:14px;border-radius:12px;background:#078a39;color:#fff;font-weight:700;text-decoration:none">Update now</a><button style="margin-top:10px;padding:10px;border:0;background:none;color:#555">Later</button></div>`;
 box.querySelector('button').onclick=()=>box.remove();
 document.body.append(box)}).catch(()=>{});
+</script>
+<script>
+// Own popup instead of the browser alert with the URL
+window.alert=t=>{const d=document.createElement('div');d.className='zpop';d.style.cssText='position:fixed;inset:0;z-index:100;background:#0009;display:flex;align-items:center;justify-content:center;padding:32px';
+d.innerHTML='<div role="alertdialog" style="background:#fff;color:#111;border-radius:18px;padding:20px;width:100%;max-width:300px;text-align:center;box-shadow:0 8px 30px #0006"><p style="margin:0 0 16px;overflow-wrap:anywhere"></p><button aria-label="Back" style="background:#078a39;color:#fff;border:0;border-radius:22px;padding:10px 36px;font-weight:700">OK</button></div>';
+d.querySelector('p').textContent=t;d.querySelector('button').onclick=()=>d.remove();document.body.append(d)};
+const openMenu=()=>document.querySelector('#menu:not([hidden]),#tm:not([hidden])');
+// Tap anywhere outside closes the menu
+addEventListener('click',e=>{const m=openMenu();if(!m||m.contains(e.target)||e.target.closest('#mn,#more,#zback'))return;m.hidden=true;e.stopPropagation();e.preventDefault()},true);
+// Phone back button: close menu, or go to Chats, before leaving the app
+const zb=document.createElement('button');zb.id='zback';zb.setAttribute('aria-label','Back');zb.style.display='none';
+zb.onclick=()=>{const m=openMenu();if(m)m.hidden=true;else{tab='chats';shell()}};
+new MutationObserver(()=>{const other=[...document.querySelectorAll('[aria-label=Back]')].some(b=>b!==zb);
+const need=!!openMenu()||(!other&&!!document.querySelector('nav')&&tab!=='chats');
+if(need&&!zb.isConnected)document.body.append(zb);else if(!need&&zb.isConnected)zb.remove()}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
 </script>
 </body></html>
