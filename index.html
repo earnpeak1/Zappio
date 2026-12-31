@@ -130,27 +130,21 @@ const ping=()=>me&&mine().set({seen:FV.serverTimestamp(),away:document.hidden},{
 const file=(id,label)=>`<label class="file">${label}<input type="file" accept="image/*" id="${id}" hidden></label>`;
 function photo(input,max,cb){input.onchange=()=>{const f=input.files[0];if(!f)return;const i=new Image();i.onload=()=>{const c=document.createElement('canvas'),r=Math.min(1,max/Math.max(i.width,i.height));c.width=i.width*r;c.height=i.height*r;c.getContext('2d').drawImage(i,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.65))};i.src=URL.createObjectURL(f)}}
 
+const phoneMail=v=>v.replace(/\D/g,'').replace(/^00/,'').replace(/^0(?=3)/,'92')+'@phone.zappio.app';
 function login(){
-app.innerHTML=`<form class="auth"><h1>Zappio</h1><input id="ph" type="tel" placeholder="WhatsApp number, e.g. 03001234567" required><input id="cd" inputmode="numeric" maxlength="6" placeholder="6-digit code" hidden><button class="neon" id="ok">Send code on WhatsApp</button><button type="button" id="old">Log in with email (old accounts)</button></form>`;
-let sent='';
-$('#old').onclick=emailLogin;
-$('#ph').oninput=()=>{sent='';$('#cd').hidden=true;$('#ok').textContent='Send code on WhatsApp'};
-$('form').onsubmit=async e=>{e.preventDefault();const phone=$('#ph').value.replace(/\D/g,'').replace(/^0(?=3)/,'92'),btn=$('#ok');btn.disabled=true;
-try{const r=await fetch(NOTIFY_URL.replace('notify','otp'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,code:sent?$('#cd').value.trim():''})}),j=await r.json();
-if(!r.ok)throw new Error(j.error||'Try again');
-if(j.token)await auth.signInWithCustomToken(j.token);else{sent=phone;$('#cd').hidden=false;$('#cd').focus();btn.textContent='Verify code'}}catch(x){fail(x)}btn.disabled=false}}
-function setup(){
+app.innerHTML=`<form class="auth"><h1>Zappio</h1><input id="id" placeholder="Phone number or email" autocomplete="username" required><input id="pw" type="password" placeholder="Password (6 or more)" minlength="6" required><button class="neon">Log in</button><button type="button" id="new">Create account</button>${window.ZappioNative?'':'<button type="button" id="gg">Continue with Google</button>'}<button type="button" id="fg">Forgot password?</button></form>`;
+const cred=()=>{const v=$('#id').value.trim();if(v.includes('@'))return[v,$('#pw').value];const m=phoneMail(v);if(m.split('@')[0].length<10)throw new Error('Enter a valid phone number or email');return[m,$('#pw').value]};
+const run=async how=>{if(!$('form').reportValidity())return;try{await auth[how](...cred())}catch(x){alert(x.code==='auth/email-already-in-use'?'Account already exists. Tap Log in':/wrong-password|user-not-found|invalid-credential|invalid-login/.test(x.code+x.message)?'Wrong number/email or password':x.message)}};
+$('form').onsubmit=e=>{e.preventDefault();run('signInWithEmailAndPassword')};
+$('#new').onclick=()=>run('createUserWithEmailAndPassword');
+if($('#gg'))$('#gg').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(fail);
+$('#fg').onclick=()=>{const v=$('#id').value.trim();if(!v.includes('@'))return alert('Reset works only for email accounts. Type your email first');auth.sendPasswordResetEmail(v).then(()=>alert('Reset email sent')).catch(fail)}}
+function profileSetup(){
 let dp='';
 app.innerHTML=`<form class="auth"><h1>Your profile</h1><span id="pv"></span>${file('sdp','Add photo (optional)')}<input id="sn" placeholder="Your name" maxlength="30" required><button class="neon">Continue</button></form>`;
 photo($('#sdp'),256,src=>{dp=src;$('#pv').innerHTML=`<img alt="Your photo" src="${src}" style="width:96px;height:96px;border-radius:50%;object-fit:cover">`});
 $('form').onsubmit=async e=>{e.preventDefault();const name=$('#sn').value.trim(),btn=$('.neon');if(!name)return;btn.disabled=true;
 try{await mine().set(dp?{name,dp}:{name},{merge:true});enter(auth.currentUser)}catch(x){fail(x);btn.disabled=false}}}
-function emailLogin(){
-app.innerHTML=`<form class="auth"><h1>Zappio</h1><input id="em" type="email" placeholder="Email" required><input id="pw" type="password" placeholder="Password" required><button class="neon">Log in</button><button type="button" id="fg">Forgot password?</button><button type="button" id="bk2">Back</button></form>`;
-$('form').onsubmit=e=>{e.preventDefault();auth.signInWithEmailAndPassword($('#em').value,$('#pw').value).catch(fail)};
-$('#bk2').onclick=login;
-$('#fg').onclick=()=>auth.sendPasswordResetEmail($('#em').value).then(()=>alert('Reset email sent')).catch(fail)}
-
 function shell(){
 app.innerHTML=`<header><h1>Zappio</h1></header><main></main><nav>${[['chats','chat','Chats'],['status','status','Status'],['community','group','Community'],['calls','call','Calls']].map(x=>`<button data-t="${x[0]}" class="${tab===x[0]?'on':''}">${ic(x[1])}${x[2]}</button>`).join('')}</nav>`;
 app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;shell()});
@@ -339,7 +333,7 @@ topBar(title,shell);const main=$('main'),btn=(id,i,t,sub='')=>`<button class="se
 const on=(id,f)=>{const e=$('#'+id);if(e)e.onclick=f};
 const people=()=>Object.entries(users).filter(([i])=>i!==me);
 if(k==='profile')main.innerHTML=`<div class="form"><div class="row">${av(my)}${file('dpi','<b>Change photo</b>')}</div><p>Your code: <b>${esc(my.code)}</b></p><button type="button" class="row" id="cp">Copy code</button><input id="dn" value="${esc(my.name)}" maxlength="30" aria-label="Display name"><input id="ab" value="${esc(my.about)}" placeholder="About" maxlength="80"><button class="neon" id="sv">Save profile</button></div>`;
-else if(k==='account')main.innerHTML=u.phoneNumber?`<small>${esc(u.phoneNumber)}</small>`+btn('out','back','Log out'):`<small>${esc(u.email)} (${u.emailVerified?'verified':'not verified'})</small>`+btn('ve','user','Verify email')+btn('rp','key','Change password','A reset link is sent to your email')+btn('out','back','Log out');
+else if(k==='account')main.innerHTML=u.phoneNumber||u.email?.endsWith('@phone.zappio.app')?`<small>${esc(u.phoneNumber||'+'+u.email.split('@')[0])}</small>`+btn('out','back','Log out'):`<small>${esc(u.email)} (${u.emailVerified?'verified':'not verified'})</small>`+btn('ve','user','Verify email')+btn('rp','key','Change password','A reset link is sent to your email')+btn('out','back','Log out');
 else if(k==='privacy')main.innerHTML=t('hide','Hide online and last seen')+t('noReceipt','Turn off read receipts')+'<b>Blocked users</b>'+((my.blocked||[]).map(i=>btn('u'+i,'block',esc(users[i]?.name||'User'),'Tap to unblock')).join('')||'<small>No blocked users</small>');
 else if(k==='appearance')main.innerHTML=t('light','Light theme');
 else if(k==='chats')main.innerHTML=btn('ex','data','Export chat history','Download your messages as a text file');
@@ -444,7 +438,7 @@ db.collection('calls').doc(me).onSnapshot(incoming,fail)]}
 document.addEventListener('visibilitychange',()=>{ping();if(document.hidden){setAct(null);if(rec&&!rec.locked)rec.stop(false)}if(!document.hidden)thread()});
 async function enter(u){unsub.forEach(f=>f());unsub=[];Object.values(watched).flat().forEach(f=>f());watched={};sent={};turn=null;G={};stats={};clearInterval(beat);hang();rec?.stop(false);stopVoice();myAct=null;actAt={};users={};msgs=[];my={};open=null;shown=null;me=u?.uid;
 if(!u)return login();
-try{const d=(await mine().get()).data();if(u.phoneNumber&&!d?.name)return setup();if(newName||!d?.name)await mine().set({name:newName||u.displayName||(u.email||'User').split('@')[0]},{merge:true});newName='';await ping();my=(await mine().get()).data();my.light??=true;app.className=my.light?'light':'';await makeCode();}catch(e){fail(e)}
+try{const d=(await mine().get()).data();if(!d?.name&&!u.displayName)return profileSetup();if(newName||!d?.name)await mine().set({name:newName||u.displayName||(u.email||'User').split('@')[0]},{merge:true});newName='';await ping();my=(await mine().get()).data();my.light??=true;app.className=my.light?'light':'';await makeCode();}catch(e){fail(e)}
 beat=setInterval(()=>{if(!document.hidden)ping();list();if(open)head()},30000);tab='chats';shell();start()}
 auth.onAuthStateChanged(enter);
 </script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
@@ -642,9 +636,10 @@ thread()};
 const REPO='earnpeak1/Zappio';
 if(window.ZappioNative)fetch('https://api.github.com/repos/'+REPO+'/releases/latest').then(r=>r.json()).then(r=>{
 const latest=+String(r.tag_name||'').slice(1),have=ZappioNative.version?ZappioNative.version():0;if(!(latest>have))return;
-const a=document.createElement('a');a.href='https://github.com/'+REPO+'/releases/latest/download/Zappio.apk';
-a.textContent='New update available - tap here';
-a.style.cssText='position:fixed;left:12px;right:12px;bottom:84px;z-index:50;padding:14px;border-radius:14px;background:#1fa855;color:#fff;text-align:center;font-weight:700;text-decoration:none';
-document.body.append(a)}).catch(()=>{});
+const box=document.createElement('div');
+box.style.cssText='position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:24px';
+box.innerHTML=`<div role="dialog" aria-label="Update" style="background:#fff;color:#111;border-radius:18px;padding:24px;width:100%;max-width:320px;text-align:center"><h2 style="margin:0 0 8px">New update</h2><p style="margin:0 0 18px">A new version of Zappio is ready.</p><a href="https://github.com/${REPO}/releases/latest/download/Zappio.apk" style="display:block;padding:14px;border-radius:12px;background:#078a39;color:#fff;font-weight:700;text-decoration:none">Update now</a><button style="margin-top:10px;padding:10px;border:0;background:none;color:#555">Later</button></div>`;
+box.querySelector('button').onclick=()=>box.remove();
+document.body.append(box)}).catch(()=>{});
 </script>
 </body></html>
