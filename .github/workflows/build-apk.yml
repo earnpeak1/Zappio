@@ -167,6 +167,26 @@ jobs:
                   });
 
                   web.setWebChromeClient(new WebChromeClient() {
+                      private boolean ask(String msg, final JsResult r, final android.widget.EditText in) {
+                          android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(MainActivity.this,
+                                  android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setMessage(msg);
+                          if (in != null) b.setView(in);
+                          b.setPositiveButton("OK", (d, w) -> {
+                              if (in != null) ((JsPromptResult) r).confirm(in.getText().toString()); else r.confirm();
+                          });
+                          b.setNegativeButton("Cancel", (d, w) -> r.cancel());
+                          b.setOnCancelListener(d -> r.cancel());
+                          b.show();
+                          return true;
+                      }
+                      @Override
+                      public boolean onJsConfirm(WebView v, String url, String msg, JsResult r) { return ask(msg, r, null); }
+                      @Override
+                      public boolean onJsPrompt(WebView v, String url, String msg, String def, JsPromptResult r) {
+                          android.widget.EditText in = new android.widget.EditText(MainActivity.this);
+                          in.setText(def);
+                          return ask(msg, r, in);
+                      }
               @Override
               public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
                   cb.invoke(origin, origin.contains("earnpeak1.github.io"), false);
