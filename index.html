@@ -455,8 +455,15 @@ db.collection('calls').doc(me).onSnapshot(incoming,fail)]}
 document.addEventListener('visibilitychange',()=>{ping();if(document.hidden){setAct(null);if(rec&&!rec.locked)rec.stop(false)}if(!document.hidden)thread()});
 async function enter(u){unsub.forEach(f=>f());unsub=[];Object.values(watched).flat().forEach(f=>f());watched={};sent={};turn=null;G={};stats={};clearInterval(beat);hang();rec?.stop(false);stopVoice();myAct=null;actAt={};users={};msgs=[];my={};open=null;shown=null;me=u?.uid;
 if(!u)return login();
-try{const d=(await mine().get()).data();if(!d?.name&&!u.displayName)return profileSetup();if(newName||!d?.name)await mine().set({name:newName||u.displayName||(u.email||'User').split('@')[0]},{merge:true});newName='';await ping();my=(await mine().get()).data();my.light??=true;app.className=my.light?'light':'';await makeCode();}catch(e){fail(e)}
+const uid=me,key='z_me_'+me;let c=null;try{c=JSON.parse(localStorage[key])}catch(e){}
+const load=async()=>{const d=(await mine().get()).data();if(me!==uid)return;if(!d?.name&&!u.displayName){profileSetup();return false}
+if(newName||!d?.name)await mine().set({name:newName||u.displayName||(u.email||'User').split('@')[0]},{merge:true});newName='';ping();
+const fresh=(await mine().get()).data();if(me!==uid)return;my=fresh;my.light??=true;app.className=my.light?'light':'';try{localStorage[key]=JSON.stringify(my)}catch(e){}await makeCode()};
+// Open at once with the saved profile, refresh it in the background
+if(c?.name){my=c;app.className=my.light?'light':'';load().then(()=>{if(me===uid)list()}).catch(()=>{})}
+else try{if(await load()===false)return}catch(e){fail(e)}
 beat=setInterval(()=>{if(!document.hidden)ping();list();if(open)head()},30000);tab='chats';shell();start();joinPending()}
+db.enablePersistence({synchronizeTabs:true}).catch(()=>{});
 auth.onAuthStateChanged(enter);
 </script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
 <script>
