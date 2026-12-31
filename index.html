@@ -959,15 +959,6 @@ box.addEventListener('touchend',end);box.addEventListener('touchcancel',end);
 box.addEventListener('contextmenu',e=>{const n=e.target.closest('[data-m]');if(!n)return;e.preventDefault();if(!$('.act')){stop();held=true;const x=msgs.find(y=>y.id===n.dataset.m);if(x)msgMenu(x)}});
 thread()};
 </script>
-<style>
-:root{--bg:#0b141a;--c:#1f2c34;--t:#e9edef;--mu:#8696a0;--l:#222d34}
-.light{--bg:#fff;--c:#f0f2f5;--t:#111b21;--mu:#667781;--l:#e9edef}
-body,#app{font-family:Roboto,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
-h1{font-style:normal;text-shadow:none;font-size:22px}
-#app *{text-shadow:none}
-#app button{transition:transform .1s,opacity .1s}#app button:active{transform:scale(.96);opacity:.75}
-.rx{cursor:pointer;padding:2px 9px}
-</style>
 <script>
 app.addEventListener('click',e=>{
 const rx=e.target.closest('.rx');
@@ -978,24 +969,48 @@ d.style.cssText='position:absolute;inset:0;z-index:99;background:#000;display:fl
 d.querySelector('img').src=dp.src;d.onclick=()=>d.remove()}
 },true);
 </script>
+
 <style>
-:root{--in:#1f2c34}.light{--in:#f0f2f5}
-#app nav{margin:8px 14px 12px;border-radius:28px;background:var(--c);border:1px solid var(--l);box-shadow:0 8px 24px #0004;padding:6px}
-#app .av{border-radius:38%}
-#app input,#app .pill{border-radius:18px}
-#app #list>*{margin:2px 8px;border-radius:18px}
-#app .m{border-radius:20px 20px 20px 6px;padding:8px 13px;border-left:3px solid var(--g);box-shadow:0 2px 8px #0003;margin-bottom:6px}
-#app .m.me{border-radius:20px 20px 6px 20px;border-left:0;border-right:3px solid #fff6}
-#app:not(.light) .m.me{background:linear-gradient(135deg,var(--out),#0b1f1a);color:#fff}
-#app .m.tail{margin-top:10px}
-#app .rx{display:flex;gap:3px;align-items:center}
-.ri{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+:root{--bg:#0f1117;--c:#1a1d26;--t:#f2f3f7;--mu:#9298a8;--l:#272b37;--in:#1f2330}
+.light{--bg:#fff;--c:#f4f5f9;--t:#14161c;--mu:#6b7080;--l:#e8eaf0;--in:#f1f2f7}
+body,#app{font-family:Roboto,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+#app *{text-shadow:none}
+#app header{padding:14px 16px;gap:12px}
+#app h1{font-style:normal;font-size:26px;font-weight:700;letter-spacing:-.5px;color:var(--t)}
+#app button{transition:transform .15s,background .15s,opacity .15s}
+#app button:active{transform:scale(.94);opacity:.8}
+#app nav{margin:6px 12px 10px;padding:6px;border-radius:30px;background:var(--c);border:1px solid var(--l);box-shadow:0 10px 30px #0004}
+#app nav button{border-radius:24px;padding:7px 0}
+#app nav .on{background:color-mix(in srgb,var(--g) 18%,transparent);color:var(--g)}
+#app input:not([type=checkbox]):not([type=file]),#app textarea{border-radius:16px}
+#app form input,#app .sheet main>input{background:var(--c);border:1px solid var(--l);padding:14px}
+#app input:focus{outline:2px solid var(--g);outline-offset:-1px}
+#app .pill input:focus{outline:0}
+#app .chips button{border-radius:20px;padding:7px 16px;border:0;background:var(--c)}
+#app .chips .on{background:var(--g);color:#fff}
+#app #list .row{margin:3px 10px;padding:11px 12px;border-radius:20px;border:0}
+#app #list .row:active{background:var(--c)}
+#app #list .av{width:52px;height:52px}
+#app .fab{border-radius:20px;box-shadow:0 10px 24px #0006}
+#app .sheet{animation:zin .22s ease-out}
+@keyframes zin{from{transform:translateX(24px);opacity:0}}
+#app .set{margin:6px 12px;padding:14px;border-radius:18px;background:var(--c);border:0}
+#app .card{border-radius:22px;border:0;background:var(--c)}
+#app .menu,#app .pm,#app .act>div{border-radius:18px;box-shadow:0 14px 40px #0007;overflow:hidden}
+#app .act .em,#app .act.sel .pill2{border-radius:30px;overflow:visible}
+#app .chat header{background:var(--c);border-radius:0 0 24px 24px;padding:10px 12px;box-shadow:0 4px 16px #0003}
+#app .chat .bar{padding:8px 10px 12px;gap:8px}
+#app .chat .pill{border-radius:28px;border:1px solid var(--l);min-height:50px}
+#app .chat .m{border-radius:20px;padding:9px 14px 7px;border:0;box-shadow:0 2px 6px #0002;margin-bottom:4px;animation:zup .18s ease-out}
+#app .chat .m:not(.me).tail{border-top-left-radius:6px}
+#app .chat .m.me.tail{border-top-right-radius:6px}
+#app .chat .m.tail{margin-top:12px}
+#app .chat .m.tail::before{display:none}
+#app:not(.light) .chat .m.me{background:linear-gradient(145deg,var(--out),color-mix(in srgb,var(--out),#000 30%));color:#fff}
+#app .chat .m.jumbo{background:none;box-shadow:none}
+@keyframes zup{from{transform:translateY(6px);opacity:0}}
+#app .day{border-radius:20px;padding:4px 14px}
+#app .quick button{border-radius:18px}
+#app .info .about{border-radius:18px}
 </style>
-<script>
-(()=>{const face=p=>'<circle cx="12" cy="12" r="9"/><path d="M9 9h.01M15 9h.01'+p+'"/>';
-const R={'👍':'<path d="M7 11v9H4v-9zM7 11l4-8c2 0 3 1 2 4l-1 3h7l-2 10H7"/>','❤':'<path fill="#f43f5e" stroke="#f43f5e" d="M12 20S3 14 3 8a4 4 0 019-1 4 4 0 019 1c0 6-9 12-9 12z"/>','😂':face('M7 13h10c-1 6-9 6-10 0'),'😮':face('M12 14a1 2 0 100 4 1 2 0 100-4'),'😢':face('M8 17c2-3 6-3 8 0'),'🙏':'<path d="M12 4v11l-4 5-4-3 4-5zM12 4v11l4 5 4-3-4-5z"/>'};
-const run=()=>app.querySelectorAll('.pill2 button:not(.plus),.rx').forEach(el=>{if(el.querySelector('.ri'))return;let hit=false;
-const h=el.textContent.replace(/(👍|❤|😂|😮|😢|🙏)\uFE0F?/gu,(a,k)=>{hit=true;return '<svg class="ri" viewBox="0 0 24 24">'+R[k]+'</svg><span hidden>'+a+'</span>'});if(hit)el.innerHTML=h});
-new MutationObserver(run).observe(app,{childList:true,subtree:true});run()})();
-</script>
 </body></html>
