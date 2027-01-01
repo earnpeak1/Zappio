@@ -83,6 +83,7 @@ jobs:
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.RECORD_AUDIO"/>
             <uses-permission android:name="android.permission.CAMERA"/>
+            <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
             <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
             <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
                       <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -171,16 +172,16 @@ jobs:
           } catch (e: Exception) { null }
 
           // Same format as the web app: JPEG data URL, small enough for one Firestore document
-          fun ComponentActivity.photoData(uri: Uri): String? = try {
+          fun ComponentActivity.photoData(uri: Uri, max: Int = 1280): String? = try {
               val src = if (Build.VERSION.SDK_INT >= 28)
                   ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { d, info, _ ->
                       d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                      d.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 1280))
+                      d.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / max))
                   }
               else contentResolver.openInputStream(uri)!!.use {
                   BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 4 })!!
               }
-              val r = minOf(1f, 1280f / maxOf(src.width, src.height))
+              val r = minOf(1f, max.toFloat() / maxOf(src.width, src.height))
               val small = Bitmap.createScaledBitmap(src, (src.width * r).toInt(), (src.height * r).toInt(), true)
               val out = ByteArrayOutputStream()
               small.compress(Bitmap.CompressFormat.JPEG, 65, out)
@@ -358,7 +359,8 @@ jobs:
                   setContentView(root)
 
                   if (incoming) {
-                      ring = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
+                      val tone = getSharedPreferences("tones", 0).getString("call", null)
+                      ring = RingtoneManager.getRingtone(this, if (tone != null) android.net.Uri.parse(tone) else RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
                       if (Build.VERSION.SDK_INT >= 28) ring?.isLooping = true
                       ring?.play()
                       button("Decline") { finishCall(null) }
@@ -600,6 +602,391 @@ jobs:
               }
           }
           EOF
+          cat > app/src/main/java/com/zappio/app/Status.kt <<'EOF'
+          package com.zappio.app
+
+          import android.graphics.Bitmap
+          import android.graphics.Canvas
+          import android.graphics.Paint
+          import android.text.Layout
+          import android.text.StaticLayout
+          import android.text.TextPaint
+          import android.util.Base64
+          import androidx.activity.compose.rememberLauncherForActivityResult
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.compose.foundation.*
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.shape.CircleShape
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Color as C
+          import androidx.compose.ui.graphics.asImageBitmap
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import androidx.compose.ui.window.Dialog
+          import androidx.compose.ui.window.DialogProperties
+          import com.google.firebase.firestore.FieldValue
+          import com.google.firebase.firestore.SetOptions
+          import java.io.ByteArrayOutputStream
+
+          data class Story(val id: String, val at: Long, val src: String, val kind: String, val media: String)
+
+          // text status is saved as a picture, like the web app
+          fun textImage(text: String): String {
+              val b = Bitmap.createBitmap(600, 900, Bitmap.Config.ARGB_8888)
+              val c = Canvas(b)
+              c.drawColor(0xFF078A39.toInt())
+              val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = -1; textSize = 40f }
+              val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, 520)
+                  .setAlignment(Layout.Alignment.ALIGN_CENTER).build()
+              c.translate(40f, maxOf(20f, (900 - layout.height) / 2f))
+              layout.draw(c)
+              val out = ByteArrayOutputStream()
+              b.compress(Bitmap.CompressFormat.JPEG, 80, out)
+              return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+          }
+
+          @Composable
+          fun MainActivity.StatusTab(me: String, contacts: List<String>, names: Map<String, String>, dps: Map<String, String>) {
+              val stories = remember { mutableStateMapOf<String, List<Story>>() }
+              var viewing by remember { mutableStateOf<String?>(null) }
+              var index by remember { mutableStateOf(0) }
+              var writing by remember { mutableStateOf(false) }
+              var recording by remember { mutableStateOf(false) }
+              val voice = remember { Voice(this) }
+
+              DisposableEffect(contacts) {
+                  val regs = (contacts + me).map { id ->
+                      db.document("status/$id").addSnapshotListener { d, _ ->
+                          val day = System.currentTimeMillis() - 86400000
+                          val fresh = (d?.get("items") as? Map<*, *>).orEmpty().mapNotNull { (k, v) ->
+                              val at = ((v as? Map<*, *>)?.get("at") as? Number)?.toLong() ?: 0L
+                              if (at > day) k.toString() to at else null
+                          }.sortedBy { it.second }
+                          if (fresh.isEmpty()) stories.remove(id)
+                          val got = mutableMapOf<String, Story>()
+                          fresh.forEach { (key, at) ->
+                              db.document("status/$id/s/$key").get().addOnSuccessListener { x ->
+                                  if (x.exists()) {
+                                      got[key] = Story(key, at, x.getString("src").orEmpty(), x.getString("kind").orEmpty(), x.getString("media").orEmpty())
+                                      stories[id] = got.values.sortedBy { it.at }
+                                  }
+                              }
+                          }
+                      }
+                  }
+                  onDispose { regs.forEach { it.remove() }; voice.release() }
+              }
+
+              // only my contacts can see what I post
+              fun post(data: Map<String, Any>) {
+                  val ref = db.document("status/$me")
+                  val item = ref.collection("s").document()
+                  val only = mapOf("only" to contacts)
+                  val batch = db.batch()
+                  batch.set(item, data + only + ("at" to FieldValue.serverTimestamp()))
+                  batch.set(ref, mapOf("items" to mapOf(item.id to (only + ("at" to System.currentTimeMillis()))),
+                      "at" to FieldValue.serverTimestamp()), SetOptions.merge())
+                  batch.commit().addOnSuccessListener { toast("Status added") }.addOnFailureListener { toast(it.message) }
+              }
+
+              val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                  if (uri != null) Thread {
+                      val data = photoData(uri)
+                      runOnUiThread { if (data == null) toast("Photo could not be added") else post(mapOf("src" to data)) }
+                  }.start()
+              }
+              val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+                  if (ok) recording = voice.record() else toast("Microphone permission needed")
+              }
+
+              fun time(at: Long) = java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.US).format(at)
+
+              @Composable
+              fun line(id: String, title: String, sub: String, onClick: () -> Unit) {
+                  Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                      Box(Modifier.border(2.dp, if (stories[id] != null) green else C.Transparent, CircleShape).padding(4.dp)) {
+                          Avatar(dps[id].orEmpty(), title)
+                      }
+                      Column(Modifier.padding(start = 12.dp)) {
+                          Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                          Text(sub, fontSize = 13.sp, color = C.Gray)
+                      }
+                  }
+              }
+
+              Box(Modifier.fillMaxSize()) {
+                  LazyColumn(Modifier.fillMaxSize()) {
+                      item {
+                          line(me, if (stories[me] == null) "Add status" else "My status", "Disappears after 24 hours") {
+                              if (stories[me] == null) gallery.launch("image/*") else { index = 0; viewing = me }
+                          }
+                          Text("Recent updates", Modifier.padding(16.dp, 8.dp), color = C.Gray, fontWeight = FontWeight.Bold)
+                      }
+                      items(contacts.filter { stories[it] != null }) { id ->
+                          line(id, names[id] ?: "...", time(stories[id]?.lastOrNull()?.at ?: 0)) { index = 0; viewing = id }
+                      }
+                  }
+                  Column(Modifier.align(Alignment.BottomEnd).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+                      horizontalAlignment = Alignment.End) {
+                      SmallFloatingActionButton({ writing = true }) { Text("Aa") }
+                      SmallFloatingActionButton({ gallery.launch("image/*") }) { Text("Photo", Modifier.padding(6.dp)) }
+                      FloatingActionButton({
+                          if (recording) {
+                              recording = false
+                              voice.stop()?.let { post(mapOf("kind" to "audio", "media" to it.first)) }
+                          } else mic.launch("android.permission.RECORD_AUDIO")
+                      }, containerColor = green, contentColor = C.White) { Text(if (recording) "Send" else "Voice") }
+                  }
+              }
+
+              if (writing) {
+                  var text by remember { mutableStateOf("") }
+                  AlertDialog(onDismissRequest = { writing = false }, title = { Text("Text status") },
+                      text = { OutlinedTextField(text, { text = it.take(200) }) },
+                      confirmButton = { TextButton({
+                          if (text.isNotBlank()) { post(mapOf("src" to textImage(text.trim()))); writing = false }
+                      }) { Text("Post") } },
+                      dismissButton = { TextButton({ writing = false }) { Text("Cancel") } })
+              }
+
+              val id = viewing
+              val story = id?.let { stories[it]?.getOrNull(index) }
+              if (id != null && story != null) Dialog({ viewing = null }, DialogProperties(usePlatformDefaultWidth = false)) {
+                  fun next() { if (index + 1 < (stories[id]?.size ?: 0)) index++ else viewing = null }
+                  Box(Modifier.fillMaxSize().background(C.Black).clickable { next() }, Alignment.Center) {
+                      val pic = remember(story.id) { if (story.src.startsWith("data:")) bitmap(story.src) else null }
+                      if (pic != null) Image(pic.asImageBitmap(), "Status", Modifier.fillMaxSize())
+                      else if (story.kind == "audio") Button({ voice.play(story.id, story.media) }) { Text("Play voice status") }
+                      else Text("This status type is not supported yet", color = C.White)
+                      Text((names[id] ?: "My status") + "  " + time(story.at), Modifier.align(Alignment.TopStart).padding(16.dp), color = C.White)
+                  }
+              }
+          }
+          EOF
+          cat > app/src/main/java/com/zappio/app/Settings.kt <<'EOF'
+          package com.zappio.app
+
+          import androidx.activity.compose.rememberLauncherForActivityResult
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.rememberScrollState
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.foundation.verticalScroll
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import androidx.compose.ui.window.Dialog
+          import androidx.compose.ui.window.DialogProperties
+          import androidx.compose.ui.text.style.TextAlign
+          import com.google.firebase.firestore.SetOptions
+
+          @Composable
+          fun MainActivity.SettingsScreen(me: String, code: String, noReceipt: Boolean, people: List<String>, msgs: List<Msg>,
+                                          titleOf: (String) -> String, close: () -> Unit) {
+              var name by remember { mutableStateOf("") }
+              var about by remember { mutableStateOf("") }
+              var photo by remember { mutableStateOf("") }
+              var editing by remember { mutableStateOf<String?>(null) }
+              var broadcast by remember { mutableStateOf<String?>(null) }
+              var look by remember { mutableStateOf(false) }
+              val locate = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+                  val lm = getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+                  val found = if (!ok) null else try {
+                      lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
+                  } catch (e: SecurityException) { null }
+                  if (found == null) toast("Turn on location, open Maps once, then try again")
+                  else broadcast = "\uD83D\uDCCD My location: https://maps.google.com/?q=${found.latitude},${found.longitude}"
+              }
+              val tonePick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+                  @Suppress("DEPRECATION")
+                  val uri = r.data?.getParcelableExtra<android.net.Uri>(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+                  if (uri != null) {
+                      getSharedPreferences("tones", 0).edit().putString("call", uri.toString()).apply()
+                      toast("Call ringtone set")
+                  }
+              }
+
+              DisposableEffect(me) {
+                  val reg = db.document("users/$me").addSnapshotListener { d, _ ->
+                      name = d?.getString("name").orEmpty()
+                      about = d?.getString("about").orEmpty()
+                      photo = d?.getString("dp").orEmpty()
+                  }
+                  onDispose { reg.remove() }
+              }
+
+              // saved in the same places the web app reads
+              fun save(field: String, value: String) {
+                  db.document("users/$me").set(mapOf(field to value), SetOptions.merge()).addOnFailureListener { toast(it.message) }
+                  if (field == "name") db.document("pub/$me").set(mapOf("name" to value), SetOptions.merge())
+                  else db.document("card/$me/f/$field").set(mapOf(field to value))
+              }
+
+              val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                  if (uri != null) Thread {
+                      val data = photoData(uri, 200)
+                      runOnUiThread { if (data == null) toast("Photo could not be used") else save("dp", data) }
+                  }.start()
+              }
+
+              @Composable
+              fun card(title: String, sub: String, icon: String, onClick: () -> Unit) {
+                  Row(Modifier.fillMaxWidth().padding(22.dp, 8.dp).background(soft, RoundedCornerShape(20.dp))
+                      .clickable { onClick() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                      Box(Modifier.size(40.dp).background(Color(0xFFE9EBF1), RoundedCornerShape(12.dp)), Alignment.Center) {
+                          Icon(lineIcon(icon), null, tint = green)
+                      }
+                      Column(Modifier.padding(start = 20.dp)) {
+                          Text(title, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color.Black)
+                          Text(sub, fontSize = 13.sp, color = Color.Gray)
+                      }
+                  }
+              }
+
+              @Composable
+              fun heading(text: String) = Text(text, Modifier.padding(28.dp, 16.dp, 16.dp, 6.dp), color = green,
+                  fontWeight = FontWeight.Bold, letterSpacing = 2.sp, fontSize = 13.sp)
+              fun soon() = toast("This feature is not built yet")
+
+              Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+                  Surface(Modifier.fillMaxSize(), color = Color.White) {
+                      Column(Modifier.verticalScroll(rememberScrollState())) {
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                              TextButton(close) { Text("\u2190", fontSize = 26.sp, color = Color.Black) }
+                              Text("Settings", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                          }
+                          Row(Modifier.fillMaxWidth().padding(22.dp, 8.dp).background(soft, RoundedCornerShape(20.dp)).padding(16.dp),
+                              verticalAlignment = Alignment.CenterVertically) {
+                              Box(Modifier.clickable { pick.launch("image/*") }) { Avatar(photo, name) }
+                              Column(Modifier.padding(start = 20.dp)) {
+                                  Text(name, Modifier.clickable { editing = "name" }, fontSize = 20.sp, color = Color.Black)
+                                  Text(about.ifEmpty { "Add an about line" }, Modifier.clickable { editing = "about" }, color = Color.Gray)
+                                  Text("My code: $code", color = Color.Gray)
+                              }
+                          }
+                          heading("ACCOUNT")
+                          card("Account", "Security, email, password", "M3 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M11 12h10M18 12v4") { editing = "password" }
+                          card("Privacy", "Read receipts: " + if (noReceipt) "Off" else "On", "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4") {
+                              db.document("users/$me").set(mapOf("noReceipt" to !noReceipt), SetOptions.merge())
+                          }
+                          card("Live location", "Send your current location", "M12 22s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12zM12 8v4") { locate.launch("android.permission.ACCESS_COARSE_LOCATION") }
+                          card("Lists", "Group your contacts", "M4 4h16v16H4zM9 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0M8 20a4 4 0 0 1 8 0") { soon() }
+                          heading("CHATS AND LOOK")
+                          card("Chats", "Chat history, backup", "M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z") {
+                              val text = msgs.takeLast(500).joinToString("\n") {
+                                  (if (it.from == me) "Me" else titleOf(it.from)) + ": " + it.text
+                              }
+                              startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
+                                  .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), "Save chat history"))
+                          }
+                          card("Ringtones", "Call ringtone", "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4") {
+                              tonePick.launch(android.content.Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
+                                  .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_RINGTONE))
+                          }
+                          card("Appearance", "Themes, wallpaper, text size", "M12 3a9 9 0 1 0 0 18c2 0 1-3 3-3h3a3 3 0 0 0 3-3c0-7-4-12-9-12zM8 10h0M12 7h0M16 10h0") { look = true }
+                          card("Broadcasts", "Send one message to many people", "M4 4h16v12H9l-5 4zM9 10h0M13 8a3 3 0 0 1 0 4") { broadcast = "" }
+                          card("Events", "Plan and share events", "M4 6h16v15H4zM4 10h16M8 3v5M16 3v5") { broadcast = "\uD83D\uDCC5 Event: \nDate: \nPlace: " }
+                          heading("ALERTS")
+                          card("Notifications", "Messages and calls", "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4") {
+                              startActivity(android.content.Intent("android.settings.APPLICATION_DETAILS_SETTINGS",
+                                  android.net.Uri.parse("package:$packageName")))
+                          }
+                          card("Storage and data", "Messages and photos", "M12 3a9 9 0 1 0 9 9M12 3v9") {
+                              val kb = msgs.sumOf { it.img.length + it.aud.length + it.text.length } / 1024
+                              toast("${msgs.size} messages, about $kb KB")
+                          }
+                          card("Log out", "Sign out of this phone", "M9 21H4V3h5M16 17l5-5-5-5M21 12H9") {
+                              db.document("tokens/$me").delete().addOnCompleteListener { auth.signOut() }
+                          }
+                      }
+                  }
+              }
+
+              if (look) {
+                  val prefs = getSharedPreferences("look", 0)
+                  AlertDialog(onDismissRequest = { look = false }, title = { Text("Appearance") },
+                      text = {
+                          Column {
+                              Text("Text size")
+                              Row {
+                                  listOf("Small" to 15, "Normal" to 17, "Large" to 21).forEach { (label, size) ->
+                                      TextButton({ prefs.edit().putInt("size", size).apply(); toast("$label text set") }) { Text(label) }
+                                  }
+                              }
+                              Text("Chat wallpaper")
+                              Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                  listOf(0xFFEFE9E0, 0xFFE3F2FD, 0xFFE8F5E9, 0xFFFCE4EC).forEach { color ->
+                                      Box(Modifier.size(44.dp).background(Color(color), RoundedCornerShape(22.dp))
+                                          .clickable { prefs.edit().putLong("wall", color).apply(); toast("Wallpaper set") })
+                                  }
+                              }
+                          }
+                      },
+                      confirmButton = { TextButton({ look = false }) { Text("Done") } })
+              }
+              broadcast?.let { first ->
+                  var text by remember(first) { mutableStateOf(first) }
+                  var picked by remember { mutableStateOf(setOf<String>()) }
+                  AlertDialog(onDismissRequest = { broadcast = null }, title = { Text("Send to") },
+                      text = {
+                          Column(Modifier.verticalScroll(rememberScrollState())) {
+                              OutlinedTextField(text, { text = it }, label = { Text("Message") })
+                              people.forEach { p ->
+                                  Row(Modifier.clickable { picked = if (p in picked) picked - p else picked + p },
+                                      verticalAlignment = Alignment.CenterVertically) {
+                                      Checkbox(p in picked, null)
+                                      Text(titleOf(p), Modifier.padding(12.dp))
+                                  }
+                              }
+                          }
+                      },
+                      confirmButton = { TextButton({
+                          if (text.isNotBlank() && picked.isNotEmpty()) {
+                              picked.forEach { p ->
+                                  val ref = db.collection("messages").document()
+                                  ref.set(mapOf("p" to listOf(me, p), "from" to me, "to" to p, "text" to text.trim(), "img" to "",
+                                      "st" to 0, "at" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                                      .addOnSuccessListener { notifyServer(ref.id) }
+                              }
+                              broadcast = null
+                              toast("Sent")
+                          } else toast("Write a message and pick people")
+                      }) { Text("Send") } },
+                      dismissButton = { TextButton({ broadcast = null }) { Text("Cancel") } })
+              }
+
+              editing?.let { field ->
+                  var value by remember(field) { mutableStateOf(if (field == "name") name else if (field == "about") about else "") }
+                  AlertDialog(onDismissRequest = { editing = null }, title = { Text("New $field") },
+                      text = { OutlinedTextField(value, { value = it.take(80) }, singleLine = true) },
+                      confirmButton = { TextButton({
+                          if (field == "password") {
+                              if (value.length < 6) toast("Use at least 6 characters")
+                              else auth.currentUser?.updatePassword(value)
+                                  ?.addOnSuccessListener { toast("Password changed"); editing = null }
+                                  ?.addOnFailureListener { toast("Log out, log in again, then retry") }
+                          } else if (field == "about" || value.isNotBlank()) {
+                              save(field, value.trim())
+                              editing = null
+                          }
+                      }) { Text("Save") } },
+                      dismissButton = { TextButton({ editing = null }) { Text("Cancel") } })
+              }
+          }
+          EOF
           cat > app/src/main/java/com/zappio/app/MainActivity.kt <<'EOF'
           package com.zappio.app
 
@@ -657,7 +1044,8 @@ jobs:
 
           class MainActivity : ComponentActivity() {
               companion object { var visible = false }
-              override fun onResume() { super.onResume(); visible = true }
+              var resumes by mutableStateOf(0)
+              override fun onResume() { super.onResume(); visible = true; resumes++ }
               override fun onPause() { visible = false; super.onPause() }
               override fun onCreate(s: Bundle?) {
                   super.onCreate(s)
@@ -836,7 +1224,8 @@ jobs:
                       .sortedByDescending { p -> msgs.lastOrNull { other(it) == p }?.at ?: 0L }
                   LaunchedEffect(people) {
                       people.filter { it !in names && it !in groups }.forEach { p ->
-                          db.document("pub/$p").get().addOnSuccessListener { names[p] = it.getString("name") ?: "User"; dps[p] = it.getString("dp").orEmpty() }
+                          db.document("pub/$p").get().addOnSuccessListener { names[p] = it.getString("name") ?: "User" }
+                          db.document("card/$p/f/dp").get().addOnSuccessListener { dps[p] = it.getString("dp").orEmpty() }
                       }
                   }
 
@@ -861,6 +1250,7 @@ jobs:
                       var filter by remember { mutableStateOf("All") }
                       var tab by remember { mutableStateOf("Chats") }
                       var menu by remember { mutableStateOf(false) }
+                      var settings by remember { mutableStateOf(false) }
                       var adding by remember { mutableStateOf(false) }
                       var creating by remember { mutableStateOf(false) }
                       var code by remember { mutableStateOf("") }
@@ -878,6 +1268,7 @@ jobs:
                                   DropdownMenu(menu, { menu = false }) {
                                       DropdownMenuItem({ Text("My code: $myCode") }, { menu = false })
                                       DropdownMenuItem({ Text("New group") }, { menu = false; creating = true })
+                                      DropdownMenuItem({ Text("Settings") }, { menu = false; settings = true })
                                       if (Build.VERSION.SDK_INT >= 34) DropdownMenuItem({ Text("Full-screen calls") }, {
                                           menu = false
                                           startActivity(Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", android.net.Uri.parse("package:$packageName")))
@@ -900,17 +1291,72 @@ jobs:
                               }
                           }
                           Box(Modifier.weight(1f).fillMaxWidth()) {
-                              if (tab == "Calls") {
-                                  val log = getSharedPreferences("calls", MODE_PRIVATE).getString(me, "").orEmpty().lines().filter { it.isNotEmpty() }
+                              if (tab == "Status") StatusTab(me, people.filter { it !in groups }, names, dps)
+                              else if (tab == "Calls") {
+                                  val prefs = getSharedPreferences("calls", MODE_PRIVATE)
+                                  var log by remember(resumes) { mutableStateOf(prefs.getString(me, "").orEmpty().lines().filter { it.isNotEmpty() }) }
+                                  var favs by remember { mutableStateOf(prefs.getStringSet("fav$me", emptySet())!!.toSet()) }
+                                  var onlyFav by remember { mutableStateOf(false) }
+                                  var showCode by remember { mutableStateOf(false) }
+                                  val phone = "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"
+                                  val cam = "M3 6h12v12H3zM15 10l6-4v12l-6-4"
+                                  fun ring(peer: String, video: Boolean) = startActivity(Intent(this@MainActivity, CallActivity::class.java)
+                                      .putExtra("peer", peer).putExtra("video", video).putExtra("name", title(peer)))
+                                  val contactsOnly = people.filter { it !in groups && (!onlyFav || it in favs) && title(it).contains(search, true) }
+
                                   LazyColumn(Modifier.fillMaxSize()) {
+                                      item {
+                                          Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                              listOf(Triple("Call", phone, { onlyFav = false }),
+                                                  Triple("Code", "M3 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M11 12h10M18 12v4", { showCode = true }),
+                                                  Triple("Favorites", "M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0", { onlyFav = !onlyFav }))
+                                                  .forEach { (label, icon, action) ->
+                                                      Column(Modifier.clickable { action() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                                          Box(Modifier.size(62.dp).background(if (label == "Favorites" && onlyFav) Color(0xFFD3F0DC) else soft, CircleShape),
+                                                              Alignment.Center) { Icon(lineIcon(icon), label) }
+                                                          Text(label, Modifier.padding(top = 6.dp), fontSize = 13.sp, color = Color.Black)
+                                                      }
+                                                  }
+                                          }
+                                      }
+                                      if (log.isNotEmpty()) item { Text("RECENT", Modifier.padding(16.dp, 8.dp), color = green, fontWeight = FontWeight.Bold) }
                                       items(log) { line ->
                                           val f = line.split("\t")
-                                          if (f.size == 5) Column(Modifier.fillMaxWidth().clickable { chat = f[1] }.padding(16.dp, 10.dp)) {
-                                              Text(f[4], fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                              Text("${f[3]} ${if (f[2] == "true") "video" else "voice"} call, ${whenText(f[0].toLongOrNull() ?: 0)}", color = Color.Gray)
+                                          if (f.size == 5) Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                              Avatar(dps[f[1]].orEmpty(), f[4])
+                                              Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                                  Text(f[4], fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                  Text((if (f[3] == "Outgoing") "\u2197 " else "\u2199 ") +
+                                                      java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.US).format(f[0].toLongOrNull() ?: 0L),
+                                                      fontSize = 13.sp, color = Color.Gray)
+                                              }
+                                              IconButton({ ring(f[1], f[2] == "true") }) { Icon(lineIcon(if (f[2] == "true") cam else phone), "Call again") }
+                                              IconButton({
+                                                  log = log - line
+                                                  prefs.edit().putString(me, log.joinToString("\n")).apply()
+                                              }) { Icon(lineIcon("M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"), "Delete") }
+                                          }
+                                      }
+                                      item { Text("START A CALL", Modifier.padding(16.dp, 8.dp), color = green, fontWeight = FontWeight.Bold) }
+                                      items(contactsOnly) { p ->
+                                          Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                              Avatar(dps[p].orEmpty(), title(p))
+                                              Text(title(p), Modifier.weight(1f).padding(start = 12.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                              IconButton({
+                                                  favs = if (p in favs) favs - p else favs + p
+                                                  prefs.edit().putStringSet("fav$me", favs).apply()
+                                              }) {
+                                                  Text(if (p in favs) "\u2665" else "\u2661", fontSize = 26.sp, color = if (p in favs) green else Color.Black)
+                                              }
+                                              IconButton({ ring(p, false) }) { Icon(lineIcon(phone), "Voice call") }
+                                              IconButton({ ring(p, true) }) { Icon(lineIcon(cam), "Video call") }
                                           }
                                       }
                                   }
+                                  if (showCode) AlertDialog(onDismissRequest = { showCode = false }, title = { Text("My code") },
+                                      text = { Text(myCode, fontSize = 24.sp) },
+                                      confirmButton = { TextButton({ showCode = false }) { Text("OK") } },
+                                      dismissButton = { TextButton({ showCode = false; adding = true }) { Text("Add by code") } })
                               } else LazyColumn(Modifier.fillMaxSize()) {
                                   items(shown, key = { it }) { p ->
                                       val last = msgs.lastOrNull { other(it) == p }
@@ -932,12 +1378,12 @@ jobs:
                                       }
                                   }
                               }
-                              if (tab != "Calls") FloatingActionButton({ adding = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                              if (tab != "Calls" && tab != "Status") FloatingActionButton({ adding = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp),
                                   containerColor = green, contentColor = Color.White) { Text("+", fontSize = 28.sp) }
                           }
                           Surface(Modifier.fillMaxWidth().padding(14.dp), shape = RoundedCornerShape(36.dp), color = soft, shadowElevation = 6.dp) {
                               Row(Modifier.padding(vertical = 10.dp)) {
-                                  listOf("Chats" to "\uD83D\uDCAC", "Community" to "\uD83D\uDC65", "Calls" to "\uD83D\uDCDE").forEach { (label, icon) ->
+                                  listOf("Chats" to "\uD83D\uDCAC", "Status" to "\u2295", "Community" to "\uD83D\uDC65", "Calls" to "\uD83D\uDCDE").forEach { (label, icon) ->
                                       Column(Modifier.weight(1f).clickable { tab = label }, horizontalAlignment = Alignment.CenterHorizontally) {
                                           Text(icon, fontSize = 20.sp)
                                           Text(label, fontSize = 12.sp, color = if (tab == label) green else Color.Gray,
@@ -947,6 +1393,7 @@ jobs:
                               }
                           }
                       }
+                      if (settings) SettingsScreen(me, myCode, noReceipt, people.filter { it !in groups }, msgs.filter { !it.g }, { title(it) }) { settings = false }
                       if (adding) AlertDialog(
                           onDismissRequest = { adding = false },
                           title = { Text("New chat") },
@@ -1027,7 +1474,7 @@ jobs:
                       val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
                           if (ok) recording = voice.record() else toast("Microphone permission needed")
                       }
-                      Column(Modifier.fillMaxSize().background(Color(0xFFEFE9E0))) {
+                      Column(Modifier.fillMaxSize().background(Color(getSharedPreferences("look", 0).getLong("wall", 0xFFEFE9E0)))) {
                           Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                               IconButton({ chat = null; input = "" }) { Icon(lineIcon("M19 12H5M12 19l-7-7 7-7"), "Back") }
                               Avatar(dps[open].orEmpty(), title(open))
@@ -1061,7 +1508,7 @@ jobs:
                                               if (pic != null) Image(pic.asImageBitmap(), "Photo", Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
                                                   contentScale = ContentScale.FillWidth)
                                               if (m.aud.isNotEmpty() && !m.once) TextButton({ voice.play(m.id, m.aud) }) { Text("\u25B6  Voice ${m.dur}s") }
-                                              else if (pic == null || m.text != "Photo") Text(m.text, fontSize = 17.sp, color = Color.Black)
+                                              else if (pic == null || m.text != "Photo") Text(m.text, fontSize = getSharedPreferences("look", 0).getInt("size", 17).sp, color = Color.Black)
                                               Row {
                                                   Text(java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(m.at), fontSize = 11.sp, color = Color.Gray)
                                                   if (mine) Text(if (m.st == 0L) " \u2713" else " \u2713\u2713", fontSize = 11.sp,
