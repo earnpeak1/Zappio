@@ -47,6 +47,7 @@ jobs:
                   targetSdk 34
                   versionCode 10000 + (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
                   versionName '2.0'
+                  ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
               }
               signingConfigs { zap {
                   storeFile rootProject.file('zappio.p12')
