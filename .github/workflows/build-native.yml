@@ -954,7 +954,7 @@ jobs:
 
               @Composable
               fun line(id: String, title: String, sub: String, onClick: () -> Unit) {
-                  Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                  Row(Modifier.fillMaxWidth().padding(16.dp, 4.dp).panel().clickable { onClick() }.padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
                       Box(Modifier.border(2.dp, if (stories[id] != null) green else C.Transparent, CircleShape).padding(4.dp)) {
                           Avatar(dps[id].orEmpty(), title)
                       }
@@ -971,7 +971,10 @@ jobs:
                           line(me, if (stories[me] == null) "Add status" else "My status", "Disappears after 24 hours") {
                               if (stories[me] == null) gallery.launch("image/*") else { index = 0; viewing = me }
                           }
-                          Text("Recent updates", Modifier.padding(16.dp, 8.dp), color = C.Gray, fontWeight = FontWeight.Bold)
+                          Text("RECENT UPDATES", Modifier.padding(20.dp, 14.dp, 20.dp, 8.dp), color = C.Gray, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                              if (contacts.none { stories[it] != null }) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).panel().padding(22.dp), Alignment.Center) {
+                                  Text("No recent updates", fontSize = 13.sp, color = C.Gray)
+                              }
                       }
                       items(contacts.filter { stories[it] != null }) { id ->
                           line(id, names[id] ?: "...", time(stories[id]?.lastOrNull()?.at ?: 0)) { index = 0; viewing = id }
@@ -979,14 +982,14 @@ jobs:
                   }
                   Column(Modifier.align(Alignment.BottomEnd).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
                       horizontalAlignment = Alignment.End) {
-                      SmallFloatingActionButton({ writing = true }) { Text("Aa") }
-                      SmallFloatingActionButton({ gallery.launch("image/*") }) { Text("Photo", Modifier.padding(6.dp)) }
+                      SmallFloatingActionButton({ writing = true }, containerColor = Panel, contentColor = green) { Text("Aa") }
+                      SmallFloatingActionButton({ gallery.launch("image/*") }, containerColor = Panel, contentColor = Fg) { Text("Photo", Modifier.padding(6.dp)) }
                       FloatingActionButton({
                           if (recording) {
                               recording = false
                               voice.stop()?.let { post(mapOf("kind" to "audio", "media" to it.first)) }
                           } else mic.launch("android.permission.RECORD_AUDIO")
-                      }, containerColor = green, contentColor = C.White) { Text(if (recording) "Send" else "Voice") }
+                      }, containerColor = green, contentColor = Ink) { Text(if (recording) "Send" else "Voice") }
                   }
               }
 
@@ -1125,12 +1128,9 @@ jobs:
               fun card(title: String, sub: String, icon: String, onClick: () -> Unit) {
                   if (query.isNotEmpty() && stack.isEmpty() && !(title + " " + sub).contains(query, true)) return
                   val red = title == "Log out"
-                  Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(24.dp, 15.dp), verticalAlignment = Alignment.CenterVertically) {
-                      Icon(lineIcon(icon), null, tint = if (red) Color(0xFFE0083C) else Color(0xFF5B6368))
-                      Column(Modifier.padding(start = 24.dp)) {
-                          Text(title, fontSize = 17.sp, color = if (red) Color(0xFFE0083C) else Fg)
-                          if (sub.isNotEmpty()) Text(sub, fontSize = 14.sp, color = Color(0xFF6B7378))
-                      }
+                  Column(Modifier.fillMaxWidth().padding(16.dp, 4.dp).panel(18).clickable { onClick() }.padding(18.dp, 13.dp)) {
+                      Text(title, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = if (red) Color(0xFFE0083C) else Fg)
+                      if (sub.isNotEmpty()) Text(sub, fontSize = 12.5.sp, color = Color(0xFF8E92A4))
                   }
               }
 
@@ -1359,16 +1359,14 @@ jobs:
                               else Text("Settings", Modifier.weight(1f).padding(start = 8.dp), fontSize = 22.sp, color = Fg)
                               IconButton({ searching = !searching; query = "" }) { Icon(lineIcon("M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0M16 16l5 5"), "Search") }
                           }
-                          HorizontalDivider()
-                          Row(Modifier.fillMaxWidth().clickable { stack = listOf("profile") }.padding(20.dp, 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                          Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp).panel(22).clickable { stack = listOf("profile") }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                               Avatar(photo, name)
                               Column(Modifier.weight(1f).padding(start = 16.dp)) {
                                   Text(name, fontSize = 21.sp, color = Fg)
                                   Text(about.ifEmpty { "Add an about line" }, Modifier.padding(top = 4.dp), color = green, fontSize = 14.sp)
                                   Text("My code: $code", color = Color.Gray, fontSize = 13.sp)
+                                  }
                               }
-                          }
-                          HorizontalDivider()
                           card("Account", "Number, profile, privacy", "M3 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M11 12h10M18 12v4") { stack = listOf("account") }
                           card("Privacy", "Last seen, read receipts, blocked users", "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4") { stack = listOf("privacy") }
                           card("Live location", "Send your current location", "M12 22s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12zM12 8v4") { locate.launch("android.permission.ACCESS_COARSE_LOCATION") }
@@ -3010,6 +3008,7 @@ jobs:
           var green by mutableStateOf(Color(0xFFD4AF37))
           val soft get() = if (dark) Color(0xFF1B202B) else Color(0xFFF0F2F5)
           var dark by mutableStateOf(true)
+          fun Modifier.panel(r: Int = 20) = this.clip(RoundedCornerShape(r.dp)).background(Panel).border(1.dp, Hair, RoundedCornerShape(r.dp))
           val MineBg get() = if (dark) Color(0xFF2A2412) else Color(0xFFFFF3CC)
           val MineEdge get() = if (dark) Color(0xFF5A4B1C) else Color(0xFFE8CF7A)
           val MissBg get() = if (dark) Color(0xFF2A1219) else Color(0xFFFFE8EC)
@@ -3424,8 +3423,8 @@ jobs:
                                                   Triple("Favorites", "M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0", { onlyFav = !onlyFav }))
                                                   .forEach { (label, icon, action) ->
                                                       Column(Modifier.clickable { action() }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                                          Box(Modifier.size(62.dp).background(if (label == "Favorites" && onlyFav) MineBg else soft, CircleShape),
-                                                              Alignment.Center) { Icon(lineIcon(icon), label) }
+                                                          Box(Modifier.size(56.dp).background(if (label == "Favorites" && onlyFav) MineBg else Panel, CircleShape).border(1.dp, Hair, CircleShape),
+                                                      Alignment.Center) { Icon(lineIcon(icon), label, tint = green) }
                                                           Text(label, Modifier.padding(top = 6.dp), fontSize = 13.sp, color = Fg)
                                                       }
                                                   }
@@ -3434,7 +3433,7 @@ jobs:
                                       if (log.isNotEmpty()) item { Text("RECENT", Modifier.padding(16.dp, 8.dp), color = green, fontWeight = FontWeight.Bold) }
                                       items(log) { line ->
                                           val f = line.split("\t")
-                                          if (f.size == 5) Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                          if (f.size == 5) Row(Modifier.fillMaxWidth().padding(16.dp, 4.dp).panel().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                               Avatar(dps[f[1]].orEmpty(), f[4])
                                               Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                                   Text(f[4], fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -3449,9 +3448,9 @@ jobs:
                                               }) { Icon(lineIcon("M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"), "Delete") }
                                           }
                                       }
-                                      item { Text("START A CALL", Modifier.padding(16.dp, 8.dp), color = green, fontWeight = FontWeight.Bold) }
+                                      item { Text("START A CALL", Modifier.padding(20.dp, 10.dp), color = green, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold) }
                                       items(contactsOnly) { p ->
-                                          Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                          Row(Modifier.fillMaxWidth().padding(16.dp, 4.dp).panel().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                               Avatar(dps[p].orEmpty(), title(p))
                                               Text(title(p), Modifier.weight(1f).padding(start = 12.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                               IconButton({
@@ -3470,7 +3469,13 @@ jobs:
                                       confirmButton = { TextButton({ showCode = false }) { Text("OK") } },
                                       dismissButton = { TextButton({ showCode = false; adding = true }) { Text("Add by code") } })
                               } else LazyColumn(Modifier.fillMaxSize()) {
-                                  items(shown, key = { it }) { p ->
+                                  if (tab == "Community") item {
+                                          Column(Modifier.fillMaxWidth().padding(16.dp, 8.dp).panel().clickable { community = true; creating = true }.padding(18.dp)) {
+                                              Text("New community", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = Fg)
+                                              Text("Organize topic channels and broadcast updates in one place.", fontSize = 13.sp, color = Color(0xFF8E92A4))
+                                          }
+                                      }
+                                      items(shown, key = { it }) { p ->
                                       val last = msgs.lastOrNull { other(it) == p }
                                       Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(20.dp)).background(Panel).border(1.dp, Hair, RoundedCornerShape(20.dp)).clickable { chat = p }.padding(14.dp),
                                           verticalAlignment = Alignment.CenterVertically) {
