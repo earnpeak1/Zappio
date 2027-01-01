@@ -98,7 +98,8 @@ jobs:
                       <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
             <uses-feature android:name="android.hardware.camera" android:required="false"/>
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-            <application android:label="Zappio" android:icon="@drawable/ic_app">
+              <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+            <application android:allowBackup="false" android:label="Zappio" android:icon="@drawable/ic_app">
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
                 android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.Material.Light.NoActionBar">
                 <intent-filter>
@@ -107,7 +108,7 @@ jobs:
                 </intent-filter>
               </activity>
               <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone|camera"/>
-                        <activity android:name=".CallActivity" android:theme="@android:style/Theme.Material.NoActionBar" android:exported="false" android:launchMode="singleTask" android:taskAffinity=".call"
+                        <activity android:name=".CallActivity" android:supportsPictureInPicture="true" android:theme="@android:style/Theme.Material.NoActionBar" android:exported="false" android:launchMode="singleTask" android:taskAffinity=".call"
                 android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
               <receiver android:name=".InstallReceiver" android:exported="false"/>
               <receiver android:name=".ActionReceiver" android:exported="false"/>
@@ -136,6 +137,7 @@ jobs:
               override fun onMessageReceived(msg: RemoteMessage) {
                   val d = msg.data
                   if (MainActivity.visible || CallActivity.active) return
+              if (call) FirebaseAuth.getInstance().uid?.let { FirebaseFirestore.getInstance().document("calls/$it").update("ringing", true) }
                   val call = d["type"] != "message"
                   val set = getSharedPreferences("notify", 0)
                   if (!call && !set.getBoolean("msg", true)) return
@@ -394,6 +396,7 @@ jobs:
               private var ring: Ringtone? = null
               private var back: android.media.ToneGenerator? = null
               private var since = 0L
+              private var rang = false
 
               private fun connected() {
                   back?.release(); back = null
@@ -431,7 +434,7 @@ jobs:
                   active = true
                   peer = intent.getStringExtra("peer") ?: return finish()
                   onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
-                      override fun handleOnBackPressed() { moveTaskToBack(true) }
+                      override fun handleOnBackPressed() { if (!pip()) moveTaskToBack(true) }
                   })
                   video = intent.getBooleanExtra("video", false)
                   offer = intent.getStringExtra("offer").orEmpty()
@@ -478,6 +481,7 @@ jobs:
                       ring = RingtoneManager.getRingtone(this, if (tone != null) android.net.Uri.parse(tone) else RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
                       if (Build.VERSION.SDK_INT >= 28) ring?.isLooping = true
                       ring?.play()
+              doc().update("ringing", true)
                       button("Decline") { finishCall(null) }
                       button("Accept") { ring?.stop(); request() }
                       watch()
@@ -486,6 +490,17 @@ jobs:
                       pc?.iceConnectionState() != PeerConnection.IceConnectionState.COMPLETED) finishCall("No answer") }, 60000)
               }
 
+              private fun pip(): Boolean = video && Build.VERSION.SDK_INT >= 26 && try {
+              enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(3, 4)).build())
+              } catch (e: Exception) { false }
+              override fun onUserLeaveHint() { super.onUserLeaveHint(); pip() }
+              override fun onPictureInPictureModeChanged(small: Boolean, c: android.content.res.Configuration) {
+              super.onPictureInPictureModeChanged(small, c)
+              if (!::bar.isInitialized) return
+              val v = if (small) View.GONE else View.VISIBLE
+              bar.visibility = v; status.visibility = v
+              if (video) local.visibility = v
+              }
               private fun openFromPush() {
                   val me = auth.uid ?: return finish()
                   db.document("calls/$me").get(com.google.firebase.firestore.Source.SERVER)
@@ -572,7 +587,12 @@ jobs:
                   val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                   if (!incoming) try {
                       back = android.media.ToneGenerator(AudioManager.STREAM_VOICE_CALL, 80)
-                      back?.startTone(android.media.ToneGenerator.TONE_SUP_RINGTONE)
+                      fun beep() {
+              if (ended || since != 0L) return
+              back?.startTone(android.media.ToneGenerator.TONE_SUP_RINGTONE, 2000)
+              main.postDelayed({ beep() }, 4000)
+              }
+              beep()
                   } catch (e: Exception) { }
                   audio.mode = AudioManager.MODE_IN_COMMUNICATION
                   audio.isSpeakerphoneOn = video
@@ -680,7 +700,8 @@ jobs:
                               owned = true
                               watch()
                               notifyCall()
-                          }.addOnFailureListener { finishCall("User is busy or unavailable") }
+              main.postDelayed({ if (!ended && !rang && since == 0L) status.text = intent.getStringExtra("name").orEmpty() + "\nOffline, calling..." }, 7000)
+              }.addOnFailureListener { finishCall("User is busy or unavailable") }
                   }
               }
 
@@ -693,6 +714,7 @@ jobs:
                           return@addSnapshotListener
                       }
                       val answer = d.getString("answer")
+              if (!incoming && since == 0L && d.getBoolean("ringing") == true) { rang = true; status.text = intent.getStringExtra("name").orEmpty() + "\nRinging..." }
                       if (!incoming && !answered && answer != null) {
                           answered = true
                           pc?.setRemoteDescription(sdp(), parse(answer))
@@ -1007,6 +1029,7 @@ jobs:
               var about by remember { mutableStateOf("") }
               var photo by remember { mutableStateOf("") }
               var editing by remember { mutableStateOf<String?>(null) }
+              var twoStep by remember { mutableStateOf(false) }
               var broadcast by remember { mutableStateOf<String?>(null) }
               var look by remember { mutableStateOf(false) }
               var query by remember { mutableStateOf("") }
@@ -1130,7 +1153,8 @@ jobs:
                                       val phone = mail.endsWith("@phone.zappio.app")
                                       heading("Login and security")
                                       card("Password", "", "M4 20h16M6 10v5M3.5 11.5l5 2M8.5 11.5l-5 2M12 10v5M9.5 11.5l5 2M14.5 11.5l-5 2M18 10v5M15.5 11.5l5 2M20.5 11.5l-5 2") { editing = "password" }
-                                      if (!phone) card("Email address", mail, "M3 5h18v14H3zM3 7l9 6 9-6") {
+                                      card("Two-step verification", "Extra password on new phones", "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4") { twoStep = true }
+              if (!phone) card("Email address", mail, "M3 5h18v14H3zM3 7l9 6 9-6") {
                                           auth.currentUser?.sendEmailVerification()?.addOnSuccessListener { toast("Verification email sent") }
                                       }
                                       card("Security", "Privacy and blocked users", "M12 3l8 3v5c0 5-3.5 8.5-8 10-4.500-1.500-8-5-8-10V6z") { stack = stack + "privacy" }
@@ -1411,6 +1435,7 @@ jobs:
                       dismissButton = { TextButton({ broadcast = null }) { Text("Cancel") } })
               }
 
+              if (twoStep) TfaDialog { twoStep = false }
               editing?.let { field ->
                   var value by remember(field) { mutableStateOf(if (field == "name") name else if (field == "about") about else "") }
                   AlertDialog(onDismissRequest = { editing = null }, title = { Text("New $field") },
@@ -2789,7 +2814,8 @@ jobs:
               val r: Map<String, String> = emptyMap(), val qn: String = "", val qt: String = "", val del: Boolean = false,
               val doc: String = "", val poll: List<String> = emptyList(), val exp: Long = 0, val cap: String = "", val call: String = "")
 
-          data class Group(val name: String, val type: String, val owner: String, val members: List<String>, val admins: List<String>)
+          fun phoneKey(v: String) = v.filter { it.isDigit() }.removePrefix("00").replace(Regex("^0(?=3)"), "92")
+              data class Group(val name: String, val type: String, val owner: String, val members: List<String>, val admins: List<String>)
 
           val auth get() = FirebaseAuth.getInstance()
           val db get() = FirebaseFirestore.getInstance()
@@ -2813,6 +2839,9 @@ jobs:
                   window.statusBarColor = android.graphics.Color.WHITE
                   window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                   if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+              if (!getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) try {
+              startActivity(Intent("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", android.net.Uri.parse("package:$packageName")))
+              } catch (e: Exception) { }
                   setContent {
                       MaterialTheme(colorScheme = lightColorScheme(primary = green, onPrimary = Color.White, background = Color.White, surface = Color.White)) {
                           Surface(Modifier.fillMaxSize(), color = Color.White) {
@@ -2823,7 +2852,14 @@ jobs:
                                   onDispose { auth.removeAuthStateListener(l) }
                               }
                               val id = me
-                              if (id == null) Login() else key(id) { Home(id) }
+                              if (id == null) {
+              SideEffect {
+              val p = getSharedPreferences("tfa", 0); val e = p.edit().remove("pass")
+              p.all.keys.filter { it.startsWith("tok_") && !p.getBoolean("trust_" + it.drop(4), false) }.forEach { e.remove(it) }
+              e.apply()
+              }
+              Login()
+              } else key(id) { Gate(id) { Home(id) } }
                               UpdateCheck()
                           }
                       }
@@ -2906,36 +2942,70 @@ jobs:
 
               @Composable
               fun Login() {
-                  var user by remember { mutableStateOf("") }
-                  var pass by remember { mutableStateOf("") }
-                  // same phone number format as the web app
-                  fun mail(): String {
-                      val v = user.trim()
-                      if (v.contains("@")) return v
-                      return v.filter { it.isDigit() }.removePrefix("00").replace(Regex("^0(?=3)"), "92") + "@phone.zappio.app"
-                  }
-                  fun go(create: Boolean) {
-                      if (user.isBlank() || pass.length < 6) return toast("Enter number/email and a 6+ password")
-                      val task = if (create) auth.createUserWithEmailAndPassword(mail(), pass)
-                      else auth.signInWithEmailAndPassword(mail(), pass)
-                      task.addOnFailureListener { toast(it.message) }
-                  }
-                  Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-                      Text("Zappio", color = green, fontSize = 36.sp)
-                      OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Phone number or email") }, singleLine = true)
-                      OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true,
-                          visualTransformation = PasswordVisualTransformation())
-                      Button({ go(false) }, Modifier.fillMaxWidth()) { Text("Log in") }
-                      TextButton({ go(true) }) { Text("Create account") }
-                  }
+              var signup by remember { mutableStateOf(false) }
+              var number by remember { mutableStateOf("") }
+              var user by remember { mutableStateOf("") }
+              var pass by remember { mutableStateOf("") }
+              fun go() {
+              val v = user.trim()
+              if (signup) {
+              val num = phoneKey(number)
+              if (num.length < 10 || !android.util.Patterns.EMAIL_ADDRESS.matcher(v).matches() || pass.length < 6)
+              return toast("Enter number, real email and a 6+ password")
+              auth.createUserWithEmailAndPassword(v, pass).addOnSuccessListener { r ->
+              val id = r.user!!.uid
+              db.document("users/$id").set(mapOf("phone" to num), SetOptions.merge())
+              db.document("codes/$num").set(mapOf("uid" to id))
+              }.addOnFailureListener { toast(it.message) }
+              } else {
+              if (v.isEmpty() || pass.isEmpty()) return toast("Enter email and password")
+              if (v.contains("@")) auth.signInWithEmailAndPassword(v, pass).addOnFailureListener { toast(it.message) }
+              else {
+              val num = phoneKey(v)
+              auth.signInWithEmailAndPassword("$num@phone.zappio.app", pass).addOnFailureListener {
+              Thread {
+              var mail = ""
+              try {
+              val c = URL("https://zappio-push.vercel.app/api/notify").openConnection() as HttpURLConnection
+              c.connectTimeout = 8000; c.readTimeout = 15000; c.requestMethod = "POST"; c.doOutput = true
+              c.setRequestProperty("Content-Type", "application/json")
+              c.outputStream.use { o -> o.write(org.json.JSONObject().put("plogin", num).put("password", pass).toString().toByteArray()) }
+              if (c.responseCode == 200) mail = org.json.JSONObject(c.inputStream.bufferedReader().readText()).getString("email")
+              } catch (e: Exception) { }
+              runOnUiThread {
+              if (mail.isEmpty()) toast("Wrong number or password")
+              else auth.signInWithEmailAndPassword(mail, pass).addOnFailureListener { e -> toast(e.message) }
               }
-
+              }.start()
+              }
+              }
+              }
+              }
+              Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+              Text("Zappio", color = green, fontSize = 36.sp)
+              if (signup) OutlinedTextField(number, { number = it }, Modifier.fillMaxWidth(), label = { Text("Phone number") }, singleLine = true)
+              OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true)
+              OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true,
+              visualTransformation = PasswordVisualTransformation())
+              Button({ go() }, Modifier.fillMaxWidth()) { Text(if (signup) "Create account" else "Log in") }
+              if (!signup) TextButton({
+              val v = user.trim()
+              if (!v.contains("@")) toast("Type your email first")
+              else auth.sendPasswordResetEmail(v).addOnSuccessListener { toast("Reset link sent to your email") }
+              .addOnFailureListener { toast(it.message) }
+              }) { Text("Forgot password?") }
+              TextButton({ signup = !signup }) { Text(if (signup) "I already have an account" else "Create new account") }
+              }
+              }
+              
               @Composable
               fun Home(me: String) {
                   var msgs by remember { mutableStateOf(listOf<Msg>()) }
                   var contacts by remember { mutableStateOf(listOf<String>()) }
                   var myName by remember { mutableStateOf<String?>(null) }
                   var myCode by remember { mutableStateOf("") }
+              var nick by remember { mutableStateOf(mapOf<String, String>()) }
+              var made by remember { mutableStateOf(false) }
                   var noReceipt by remember { mutableStateOf(false) }
                   var noCall by remember { mutableStateOf(emptyList<String>()) }
                   val names = remember { mutableStateMapOf<String, String>() }
@@ -2943,18 +3013,38 @@ jobs:
                   var chat by remember { mutableStateOf<String?>(null) }
                   var groups by remember { mutableStateOf(mapOf<String, Group>()) }
                   var input by remember { mutableStateOf("") }
-
-                  DisposableEffect(me) {
+              
+                                DisposableEffect(me) {
+              var first = true
                       val a = db.document("users/$me").addSnapshotListener { d, e ->
                           if (d == null || e != null) return@addSnapshotListener
                           myName = d.getString("name") ?: ""
                           myCode = d.getString("code") ?: ""
+              nick = (d.get("nick") as? Map<*, *>).orEmpty().entries.associate { it.key.toString() to it.value.toString() }
+              if (!made && !d.metadata.isFromCache) {
+              made = true
+              val mail = auth.currentUser?.email.orEmpty()
+              val num = d.getString("phone") ?: if (mail.endsWith("@phone.zappio.app")) mail.substringBefore("@") else ""
+              if (num.isNotEmpty()) db.document("codes/$num").set(mapOf("uid" to me))
+              if (myCode.isEmpty()) {
+              val c = "ZP-" + (1..6).map { "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".random() }.joinToString("")
+              db.document("codes/$c").set(mapOf("uid" to me)).addOnSuccessListener {
+              db.document("users/$me").set(mapOf("code" to c), SetOptions.merge())
+              db.document("card/$me/f/code").set(mapOf("code" to c))
+              }
+              }
+              }
                           noReceipt = d.getBoolean("noReceipt") ?: false
                           noCall = (d.get("noCall") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
                           contacts = (d.get("contacts") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
                       }
                       val b = db.collection("messages").whereArrayContains("p", me).addSnapshotListener { q, e ->
                           if (e != null) toast(e.message)
+              if (q != null) {
+              if (!first && visible && q.documentChanges.any { it.type == DocumentChange.Type.ADDED && !it.document.metadata.hasPendingWrites() &&
+              it.document.getString("from") != me && System.currentTimeMillis() - (it.document.getTimestamp("at")?.toDate()?.time ?: 0L) < 60000 }) chime(true)
+              first = false
+              }
                           msgs = q?.documents?.map {
                               val text = it.getString("text").orEmpty().ifEmpty {
                                   when {
@@ -3003,7 +3093,7 @@ jobs:
                   }
 
                   fun other(m: Msg) = if (m.g || m.from == me) m.to else m.from
-                  fun title(id: String) = groups[id]?.name ?: names[id] ?: "..."
+                  fun title(id: String) = groups[id]?.name ?: nick[id] ?: names[id] ?: "..."
                   val people = (msgs.filter { !it.g || it.to in groups }.map { other(it) } + contacts + groups.keys).distinct()
                       .sortedByDescending { p -> msgs.lastOrNull { other(it) == p }?.at ?: 0L }
                   LaunchedEffect(people) {
@@ -3014,8 +3104,20 @@ jobs:
                   }
 
                   if (myName == "") {
-                      Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.Center) {
-                          OutlinedTextField(input, { input = it.take(30) }, Modifier.fillMaxWidth(), label = { Text("Your name") })
+                      val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+              if (uri != null) Thread {
+              val data = photoData(uri, 200)
+              runOnUiThread { if (data != null) {
+              dps[me] = data
+              db.document("users/$me").set(mapOf("dp" to data), SetOptions.merge())
+              db.document("card/$me/f/dp").set(mapOf("dp" to data))
+              } }
+              }.start()
+              }
+              Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+              Box(Modifier.clickable { pick.launch("image/*") }) { Avatar(dps[me].orEmpty(), input.ifEmpty { "+" }) }
+              TextButton({ pick.launch("image/*") }) { Text("Add photo") }
+                                        OutlinedTextField(input, { input = it.take(30) }, Modifier.fillMaxWidth(), label = { Text("Your name") })
                           Button({
                               val n = mapOf("name" to input.trim())
                               if (input.isNotBlank()) {
@@ -3197,14 +3299,19 @@ jobs:
                       if (adding) AlertDialog(
                           onDismissRequest = { adding = false },
                           title = { Text("New chat") },
-                          text = { OutlinedTextField(code, { code = it }, label = { Text("User code") }, singleLine = true) },
+                          text = { Column {
+              OutlinedTextField(input, { input = it.take(30) }, label = { Text("Name (optional)") }, singleLine = true)
+              OutlinedTextField(code, { code = it }, label = { Text("Number or code") }, singleLine = true)
+              } },
                           confirmButton = {
                               TextButton({
-                                  val c = code.trim().uppercase()
+                                  val c = code.trim().uppercase().let { if (it.startsWith("ZP")) it else phoneKey(it) }
                                   if (c.isNotEmpty() && !c.contains("/")) db.document("codes/$c").get().addOnSuccessListener {
                                       val uid = it.getString("uid")
-                                      if (uid == null || uid == me) toast("Code not found") else {
+                                      if (uid == null || uid == me) toast("User not found") else {
                                           db.document("users/$me").update("contacts", FieldValue.arrayUnion(uid))
+              if (input.isNotBlank()) db.document("users/$me").set(mapOf("nick" to mapOf(uid to input.trim())), SetOptions.merge())
+              input = ""
                                           adding = false
                                           chat = uid
                                       }
@@ -3261,8 +3368,8 @@ jobs:
                           ref.set(mapOf("from" to me, "to" to target, "text" to "",
                               "img" to "", "st" to 0, "at" to FieldValue.serverTimestamp()) + to + extra + getSharedPreferences("timer", 0).getLong(target, 0).let {
                               if (it > 0) mapOf<String, Any>("exp" to System.currentTimeMillis() + it) else emptyMap() })
-                              .addOnSuccessListener { notifyServer(ref.id) }
-                              .addOnFailureListener { toast("Message not sent") }
+                              .addOnSuccessListener { notifyServer(ref.id); chime(false) }
+                                            .addOnFailureListener { toast("Message not sent") }
                       }
                       LaunchedEffect(Unit) { db.document("card/$me/f/dp").get().addOnSuccessListener { dps[me] = it.getString("dp").orEmpty() } }
                       key(open) {
@@ -3272,6 +3379,112 @@ jobs:
                   }
               }
 
+              fun chime(incoming: Boolean) {
+              if (getSystemService(android.media.AudioManager::class.java).ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL ||
+              !getSharedPreferences("notify", 0).getBoolean("sound", true)) return
+              val notes = if (incoming) listOf(880.0 to 0.09, 1318.5 to 0.18) else listOf(1568.0 to 0.06)
+              val data = notes.flatMap { (f, secs) -> val n = (44100 * secs).toInt()
+              List(n) { i -> (kotlin.math.sin(2 * Math.PI * f * i / 44100) * minOf(1.0, i / 200.0) * (1 - i.toDouble() / n) * 12000).toInt().toShort() } }.toShortArray()
+              try {
+              val t = android.media.AudioTrack.Builder()
+              .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_EVENT).build())
+              .setAudioFormat(android.media.AudioFormat.Builder().setSampleRate(44100).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+              .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
+              .setTransferMode(android.media.AudioTrack.MODE_STATIC).setBufferSizeInBytes(data.size * 2).build()
+              t.write(data, 0, data.size); t.play()
+              android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ t.release() }, 600)
+              } catch (e: Exception) { }
+              }
+              fun tfa(body: org.json.JSONObject, fresh: Boolean = false, done: (Int, org.json.JSONObject) -> Unit) {
+              val user = auth.currentUser ?: return
+              body.put("token", getSharedPreferences("tfa", 0).getString("tok_" + user.uid, ""))
+              user.getIdToken(fresh).addOnFailureListener { done(0, org.json.JSONObject()) }.addOnSuccessListener { t ->
+              Thread {
+              var code = 0; var out = org.json.JSONObject()
+              try {
+              val c = URL("https://zappio-push.vercel.app/api/notify").openConnection() as HttpURLConnection
+              c.connectTimeout = 8000; c.readTimeout = 8000; c.requestMethod = "POST"; c.doOutput = true
+              c.setRequestProperty("Content-Type", "application/json")
+              c.setRequestProperty("Authorization", "Bearer ${t.token}")
+              c.outputStream.use { it.write(body.toString().toByteArray()) }
+              code = c.responseCode
+              out = org.json.JSONObject((if (code == 200) c.inputStream else c.errorStream).bufferedReader().readText())
+              } catch (e: Exception) { }
+              runOnUiThread { done(code, out) }
+              }.start()
+              }
+              }
+              @Composable
+              fun Gate(me: String, content: @Composable () -> Unit) {
+              val p = getSharedPreferences("tfa", 0)
+              var open by remember { mutableStateOf(p.getString("pass", "") == me) }
+              var ask by remember { mutableStateOf(false) }
+              var pass by remember { mutableStateOf("") }
+              var trust by remember { mutableStateOf(false) }
+              var tries by remember { mutableStateOf(0) }
+              fun enter() { p.edit().putString("pass", me).apply(); open = true }
+              if (open) {
+              LaunchedEffect(Unit) { tfa(org.json.JSONObject().put("tfa", "status")) { code, r ->
+              if (code == 200 && r.optBoolean("on") && !r.optBoolean("ok")) { p.edit().remove("pass").apply(); open = false }
+              } }
+              content(); return
+              }
+              LaunchedEffect(tries) { tfa(org.json.JSONObject().put("tfa", "status")) { code, r ->
+              if (code != 200) toast("Could not check. Try again")
+              else if (!r.optBoolean("on") || r.optBoolean("ok")) enter() else ask = true
+              } }
+              Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+              if (!ask) Button({ tries++ }) { Text("Retry") }
+              else {
+              Text("Two-step verification", fontSize = 22.sp)
+              OutlinedTextField(pass, { pass = it }, label = { Text("2-step password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+              Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(trust, { trust = it }); Text("This is a trusted device") }
+              Button({ tfa(org.json.JSONObject().put("tfa", "check").put("pass", pass)) { code, r ->
+              if (code == 200) { p.edit().putString("tok_$me", r.getString("token")).putBoolean("trust_$me", trust).apply(); enter() }
+              else toast(r.optString("error", "Try again"))
+              } }) { Text("Next") }
+              TextButton({
+              val mail = auth.currentUser?.email.orEmpty()
+              val link = com.google.firebase.auth.ActionCodeSettings.newBuilder().setHandleCodeInApp(true)
+              .setUrl("https://zappio-push.vercel.app/api/notify?reset=$me").build()
+              auth.sendSignInLinkToEmail(mail, link).addOnSuccessListener { toast("Link sent to $mail. Open it, then tap Check again") }
+              .addOnFailureListener { toast(it.message) }
+              }) { Text("Forgot 2-step password?") }
+              TextButton({ tries++ }) { Text("Check again") }
+              }
+              TextButton({ auth.signOut() }) { Text("Log out") }
+              }
+              }
+              @Composable
+              fun TfaDialog(close: () -> Unit) {
+              var login by remember { mutableStateOf("") }
+              var email by remember { mutableStateOf("") }
+              var pass by remember { mutableStateOf("") }
+              val user = auth.currentUser ?: return
+              val old = user.email.orEmpty().endsWith("@phone.zappio.app")
+              fun send(action: String) {
+              if (login.isEmpty()) return toast("Enter your login password")
+              if (action == "set" && pass.length < 6) return toast("2-step password: 6 or more characters")
+              user.reauthenticate(com.google.firebase.auth.EmailAuthProvider.getCredential(user.email!!, login))
+              .addOnFailureListener { toast("Login password is wrong") }
+              .addOnSuccessListener {
+              tfa(org.json.JSONObject().put("tfa", action).put("pass", pass).put("email", email.trim()), true) { code, r ->
+              if (code == 200) {
+              getSharedPreferences("tfa", 0).edit().putString("tok_" + user.uid, r.optString("token")).apply()
+              toast(if (action == "off") "Two-step is off" else "Two-step is on"); close()
+              } else toast(r.optString("error", "Try again"))
+              }
+              }
+              }
+              AlertDialog(onDismissRequest = close, title = { Text("Two-step verification") },
+              text = { Column {
+              OutlinedTextField(login, { login = it }, label = { Text("Login password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+              if (old) OutlinedTextField(email, { email = it }, label = { Text("Your email (check spelling)") }, singleLine = true)
+              OutlinedTextField(pass, { pass = it }, label = { Text("New 2-step password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+              } },
+              confirmButton = { TextButton({ send("set") }) { Text("Save") } },
+              dismissButton = { TextButton({ send("off") }) { Text("Turn off") } })
+              }
               fun notifyServer(id: String) {
                   auth.currentUser?.getIdToken(false)?.addOnSuccessListener { t ->
                       Thread {
