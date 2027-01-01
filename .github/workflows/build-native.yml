@@ -1837,6 +1837,10 @@ jobs:
                           }
                       }
                   }
+                  val newest = thread.lastOrNull()
+                  LaunchedEffect(newest?.id) {
+                      if (newest != null && (newest.from == me || rows.firstVisibleItemIndex <= 2)) rows.scrollToItem(0)
+                  }
                   LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), reverseLayout = true, state = rows) {
                       val list = thread.asReversed().filter { it.id !in hidden && (it.exp == 0L || it.exp > System.currentTimeMillis()) && it.text.contains(find.orEmpty(), true) }
                       items(list.size, key = { list[it].id }) { i ->
@@ -1900,7 +1904,7 @@ jobs:
                                   }
                                   if (isMedia && mine) forwardButton()
                                   Column(Modifier.widthIn(max = 300.dp).shadow(1.dp, shape).combinedClickable(onClick = { if (selected != null) selected = m }, onLongClick = { selected = m })
-                                      .background(if (m.call.isNotEmpty() && !mine) Color(0xFF2A1219) else if (mine) Color(0xFF2A2412) else Panel, shape).border(1.dp, if (m.call.isNotEmpty() && !mine) Color(0xFF5C1F30) else if (mine) Color(0xFF5A4B1C) else Hair, shape)
+                                      .background(if (m.call.isNotEmpty() && !mine) MissBg else if (mine) MineBg else Panel, shape).border(1.dp, if (m.call.isNotEmpty() && !mine) MissEdge else if (mine) MineEdge else Hair, shape)
                                       .then(if (stripe) Modifier.clip(shape).drawBehind { drawRect(gold, size = androidx.compose.ui.geometry.Size(2.5.dp.toPx(), size.height)) } else Modifier)
                                       .padding(horizontal = if (isMedia) 3.dp else 14.dp, vertical = if (isMedia) 3.dp else 8.dp)) {
                                       if (m.g && !mine) Text(m.n, color = green, fontSize = 12.sp)
@@ -2949,6 +2953,7 @@ jobs:
           cat > app/src/main/java/com/zappio/app/MainActivity.kt <<'EOF'
           package com.zappio.app
 
+          import androidx.compose.foundation.border
           import android.content.Intent
           import android.os.Build
           import android.os.Bundle
@@ -3003,11 +3008,18 @@ jobs:
           val auth get() = FirebaseAuth.getInstance()
           val db get() = FirebaseFirestore.getInstance()
           var green by mutableStateOf(Color(0xFFD4AF37))
-          val soft = Color(0xFF1B202B)
-          val Ink = Color(0xFF0B0D12)
-          val Panel = Color(0xFF151821)
-          val Hair = Color(0xFF272C38)
-          val Fg = Color(0xFFF4F4F6)
+          val soft get() = if (dark) Color(0xFF1B202B) else Color(0xFFF0F2F5)
+          var dark by mutableStateOf(true)
+          val MineBg get() = if (dark) Color(0xFF2A2412) else Color(0xFFFFF3CC)
+          val MineEdge get() = if (dark) Color(0xFF5A4B1C) else Color(0xFFE8CF7A)
+          val MissBg get() = if (dark) Color(0xFF2A1219) else Color(0xFFFFE8EC)
+          val MissEdge get() = if (dark) Color(0xFF5C1F30) else Color(0xFFF5B5C2)
+          val AvatarBg get() = if (dark) Color(0xFF1B1F2A) else Color(0xFFFFF3CC)
+          val MissText get() = if (dark) Color(0xFFFDA4AF) else Color(0xFFBE123C)
+          val Ink get() = if (dark) Color(0xFF0B0D12) else Color(0xFFFFFFFF)
+          val Panel get() = if (dark) Color(0xFF151821) else Color(0xFFF6F6F8)
+          val Hair get() = if (dark) Color(0xFF272C38) else Color(0xFFE3E4E8)
+          val Fg get() = if (dark) Color(0xFFF4F4F6) else Color(0xFF14161C)
 
           class MainActivity : ComponentActivity() {
               companion object { var visible = false }
@@ -3031,6 +3043,7 @@ jobs:
               override fun onPause() { beat.removeCallbacks(alive); ping(true); visible = false; super.onPause() }
               override fun onCreate(s: Bundle?) {
                   super.onCreate(s)
+                  dark = getSharedPreferences("look", 0).getBoolean("dark", true)
                   green = Color(getSharedPreferences("look", 0).getLong("accent2", 0xFFD4AF37))
                   window.statusBarColor = 0xFF0B0D12.toInt()
                   window.navigationBarColor = 0xFF0B0D12.toInt()
@@ -3040,7 +3053,12 @@ jobs:
               startActivity(Intent("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", android.net.Uri.parse("package:$packageName")))
               } catch (e: Exception) { }
                   setContent {
-                      MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme(primary = green, onPrimary = Ink, onBackground = Fg, onSurface = Fg, surfaceVariant = Panel, surfaceContainer = Panel, surfaceContainerHigh = Panel, background = Ink, surface = Ink)) {
+                      SideEffect {
+                          window.statusBarColor = if (dark) 0xFF0B0D12.toInt() else -1
+                          window.navigationBarColor = if (dark) 0xFF0B0D12.toInt() else -1
+                          window.decorView.systemUiVisibility = if (dark) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                      }
+                      MaterialTheme(colorScheme = if (dark) androidx.compose.material3.darkColorScheme(primary = green, onPrimary = Ink, onBackground = Fg, onSurface = Fg, surfaceVariant = Panel, surfaceContainer = Panel, surfaceContainerHigh = Panel, background = Ink, surface = Ink) else androidx.compose.material3.lightColorScheme(primary = green, onPrimary = Ink, onBackground = Fg, onSurface = Fg, surfaceVariant = Panel, surfaceContainer = Panel, surfaceContainerHigh = Panel, background = Ink, surface = Ink)) {
                           Surface(Modifier.fillMaxSize(), color = Ink) {
                               var me by remember { mutableStateOf(auth.uid) }
                               DisposableEffect(Unit) {
@@ -3066,9 +3084,9 @@ jobs:
               @Composable
               fun Avatar(dp: String, name: String) {
                   val pic = remember(dp) { if (dp.startsWith("data:")) bitmap(dp) else null }
-                  Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFF2A2412)), Alignment.Center) {
+                  Box(Modifier.size(48.dp).clip(CircleShape).background(AvatarBg).border(1.dp, green.copy(alpha = 0.4f), CircleShape), Alignment.Center) {
                       if (pic != null) Image(pic.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                      else Text(name.take(1).uppercase(), color = green, fontSize = 22.sp)
+                      else Text(name.take(1).uppercase(), color = green, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                   }
               }
 
@@ -3350,10 +3368,11 @@ jobs:
                       }
                       Column(Modifier.fillMaxSize()) {
                           Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                              Text("Zappio", Modifier.weight(1f), color = green, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                              Text("Zappio", Modifier.weight(1f), color = green, fontSize = 26.sp, letterSpacing = (-0.8).sp, fontWeight = FontWeight.Bold)
                               Box {
                                   TextButton({ menu = true }) { Text("\u22EE", fontSize = 26.sp, color = Fg) }
                                   DropdownMenu(menu, { menu = false }) {
+                                              DropdownMenuItem({ Text(if (dark) "Light mode" else "Dark mode") }, { menu = false; dark = !dark; getSharedPreferences("look", 0).edit().putBoolean("dark", dark).apply() })
                                       DropdownMenuItem({ Text("My code: $myCode") }, { menu = false })
                                       DropdownMenuItem({ Text("New group") }, { menu = false; community = false; creating = true })
                                       DropdownMenuItem({ Text("New community") }, { menu = false; community = true; creating = true })
@@ -3374,14 +3393,13 @@ jobs:
                                   }
                               }
                           }
-                          TextField(search, { search = it }, Modifier.fillMaxWidth().padding(12.dp), placeholder = { Text("Search") },
+                          TextField(search, { search = it }, Modifier.fillMaxWidth().padding(16.dp, 8.dp).border(1.dp, Hair, RoundedCornerShape(28.dp)), placeholder = { Text("Search", fontSize = 14.sp) },
                               singleLine = true, shape = RoundedCornerShape(28.dp),
-                              colors = TextFieldDefaults.colors(focusedContainerColor = soft, unfocusedContainerColor = soft,
-                                  focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
-                          if (tab == "Chats") Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                              colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
+                                  if (tab == "Chats") Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                               listOf("All", "Unread", "Groups").forEach { f ->
                                   FilterChip(filter == f, { filter = f }, { Text(f) }, shape = RoundedCornerShape(20.dp),
-                                      colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF2A2412)))
+                                      colors = FilterChipDefaults.filterChipColors(containerColor = Panel, labelColor = Color(0xFF8E92A4), selectedContainerColor = green, selectedLabelColor = Ink))
                               }
                           }
                           Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -3406,7 +3424,7 @@ jobs:
                                                   Triple("Favorites", "M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0", { onlyFav = !onlyFav }))
                                                   .forEach { (label, icon, action) ->
                                                       Column(Modifier.clickable { action() }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                                          Box(Modifier.size(62.dp).background(if (label == "Favorites" && onlyFav) Color(0xFF2A2412) else soft, CircleShape),
+                                                          Box(Modifier.size(62.dp).background(if (label == "Favorites" && onlyFav) MineBg else soft, CircleShape),
                                                               Alignment.Center) { Icon(lineIcon(icon), label) }
                                                           Text(label, Modifier.padding(top = 6.dp), fontSize = 13.sp, color = Fg)
                                                       }
@@ -3454,18 +3472,18 @@ jobs:
                               } else LazyColumn(Modifier.fillMaxSize()) {
                                   items(shown, key = { it }) { p ->
                                       val last = msgs.lastOrNull { other(it) == p }
-                                      Row(Modifier.fillMaxWidth().clickable { chat = p }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                      Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(20.dp)).background(Panel).border(1.dp, Hair, RoundedCornerShape(20.dp)).clickable { chat = p }.padding(14.dp),
                                           verticalAlignment = Alignment.CenterVertically) {
                                           Avatar(dps[p].orEmpty(), title(p))
                                           Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                               Row {
-                                                  Text(title(p), Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                                  Text(whenText(last?.at ?: 0), fontSize = 12.sp, color = Color.Gray)
+                                                  Text(title(p), Modifier.weight(1f), fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                                  Text(whenText(last?.at ?: 0), fontSize = 11.sp, color = Color(0xFF8E92A4))
                                               }
                                               Row {
                                                   if (last != null && last.from == me && !last.g)
                                                       Text(if (last.st == 0L) "\u2713 " else "\u2713\u2713 ", color = if (last.st == 2L) Color(0xFF34B7F1) else Color.Gray)
-                                                  Text(last?.text.orEmpty(), Modifier.weight(1f), color = Color.Gray, maxLines = 1)
+                                                  Text(last?.text.orEmpty(), Modifier.weight(1f), fontSize = 13.sp, color = if (last?.text?.startsWith("Missed") == true) Color(0xFFFB7185) else Color(0xFF8E92A4), maxLines = 1)
                                                   if (unread(p) > 0) Text("${unread(p)}", color = green, fontWeight = FontWeight.Bold)
                                               }
                                           }
@@ -3473,14 +3491,14 @@ jobs:
                                   }
                               }
                               if (tab != "Calls" && tab != "Status") FloatingActionButton({ adding = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp),
-                                  containerColor = green, contentColor = Ink) { Text("+", fontSize = 28.sp) }
+                                  shape = RoundedCornerShape(18.dp), containerColor = green, contentColor = Ink) { Text("+", fontSize = 28.sp) }
                           }
-                          Surface(Modifier.fillMaxWidth().padding(14.dp), shape = RoundedCornerShape(36.dp), color = soft, shadowElevation = 6.dp) {
+                          Surface(Modifier.fillMaxWidth().padding(14.dp), shape = RoundedCornerShape(26.dp), color = Panel, border = androidx.compose.foundation.BorderStroke(1.dp, Hair), shadowElevation = 6.dp) {
                               Row(Modifier.padding(vertical = 10.dp)) {
                                   listOf("Chats" to "M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z", "Status" to "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8v8M8 12h8", "Community" to "M6 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M18 14a6 6 0 0 1 3 6", "Calls" to "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2").forEach { (label, icon) ->
                                       Column(Modifier.weight(1f).clickable { tab = label }, horizontalAlignment = Alignment.CenterHorizontally) {
                                           Icon(lineIcon(icon), label, tint = if (tab == label) green else Color.Gray)
-                                          Text(label, fontSize = 12.sp, color = if (tab == label) green else Color.Gray,
+                                          Text(label, fontSize = 10.5.sp, color = if (tab == label) green else Color.Gray,
                                               fontWeight = if (tab == label) FontWeight.Bold else FontWeight.Normal)
                                       }
                                   }
