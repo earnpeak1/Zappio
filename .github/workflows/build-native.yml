@@ -2014,7 +2014,7 @@ jobs:
               }
 
               editing?.let { (uri, video) ->
-                  MediaEditor(uri, video, { editing = null }) { data, caption, once ->
+                  MediaEditor(uri, video, name, { editing = null }) { data, caption, once ->
                       fun extra(kind: String): Map<String, Any> =
                           if (once) mapOf("once" to true, "text" to "View once " + kind.lowercase(), "cap" to caption.trim()) else mapOf("text" to caption.trim().ifEmpty { kind })
                       if (video) sendVideo(if (data.isEmpty()) uri else Uri.fromFile(java.io.File(data))) { sendTo(peer, it + extra("Video")) }
@@ -2150,6 +2150,7 @@ jobs:
           import androidx.activity.ComponentActivity
           import androidx.compose.foundation.*
           import androidx.compose.foundation.gestures.detectTransformGestures
+          import androidx.compose.foundation.gestures.detectDragGestures
           import androidx.compose.foundation.layout.*
           import androidx.compose.foundation.lazy.grid.*
           import androidx.compose.material3.*
@@ -2179,14 +2180,29 @@ jobs:
           }
 
           // a text or emoji on the photo; x and y are fractions of the photo
-          data class Sticker(val text: String, val x: Float, val y: Float, val scale: Float, val color: Int, val font: Int, val back: Boolean)
+          data class Sticker(val text: String, val x: Float, val y: Float, val scale: Float, val color: Int, val font: Int, val back: Boolean,
+              val line: List<Pair<Float, Float>> = emptyList())
 
           private val fontNames = listOf("sans-serif", "serif", "monospace", "cursive", "casual", "sans-serif-condensed")
 
-          private fun render(base: Bitmap, items: List<Sticker>): Bitmap {
+          private fun render(base: Bitmap, items: List<Sticker>, filter: Int = 0): Bitmap {
               val out = base.copy(Bitmap.Config.ARGB_8888, true)
               val c = android.graphics.Canvas(out)
+              if (filter != 0) {
+                  val m = ColorMatrix()
+                  if (filter == 1) m.setSaturation(0f)
+                  else if (filter == 2) m.setScale(1.15f, 1.02f, 0.85f, 1f)
+                  else if (filter == 3) m.setScale(0.88f, 1f, 1.18f, 1f)
+                  else m.setSaturation(1.6f)
+                  c.drawBitmap(base, 0f, 0f, Paint().apply { colorFilter = ColorMatrixColorFilter(m) })
+              }
               items.forEach { s ->
+                  if (s.line.isNotEmpty()) {
+                      val path = Path()
+                      s.line.forEachIndexed { n, (x, y) -> if (n == 0) path.moveTo(x * out.width, y * out.height) else path.lineTo(x * out.width, y * out.height) }
+                      c.drawPath(path, Paint(1).apply { color = s.color; style = Paint.Style.STROKE; strokeWidth = out.width / 90f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND })
+                      return@forEach
+                  }
                   val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                       textSize = out.width / 12f * s.scale; textAlign = Paint.Align.CENTER
                       typeface = Typeface.create(fontNames[s.font], Typeface.BOLD); color = s.color
@@ -2204,7 +2220,7 @@ jobs:
           }
 
           @Composable
-          fun MainActivity.MediaEditor(uri: Uri, video: Boolean, close: () -> Unit, send: (String, String, Boolean) -> Unit) {
+          fun MainActivity.MediaEditor(uri: Uri, video: Boolean, to: String, close: () -> Unit, send: (String, String, Boolean) -> Unit) {
               var base by remember { mutableStateOf<Bitmap?>(null) }
               var items by remember { mutableStateOf(listOf<Sticker>()) }
               var caption by remember { mutableStateOf("") }
@@ -2219,7 +2235,10 @@ jobs:
                   } catch (e: Exception) { null }
                   runOnUiThread { base = b }
               }.start() }
-              val shown = remember(base, items) { base?.let { render(it, items) } }
+              var pen by remember { mutableStateOf(false) }
+              var ink by remember { mutableStateOf(-65536) }
+              var filter by remember { mutableStateOf(0) }
+              val shown = remember(base, items, filter) { base?.let { render(it, items, filter) } }
 
               fun data(b: Bitmap): String {
                   val out = java.io.ByteArrayOutputStream()
@@ -2230,45 +2249,56 @@ jobs:
               @Composable
               fun tool(label: String, onClick: () -> Unit) = TextButton(onClick) { Text(label, color = C.White, fontSize = 15.sp) }
 
+              @Composable
+              fun round(label: String, path: String, on: Boolean = false, onClick: () -> Unit) {
+                  Box(Modifier.padding(2.dp).size(38.dp).background(if (on) green else C(0x88303438), androidx.compose.foundation.shape.CircleShape)
+                      .clickable { onClick() }, Alignment.Center) { Icon(lineIcon(path), label, Modifier.size(22.dp), tint = C.White) }
+              }
               Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
                   Column(Modifier.fillMaxSize().background(C.Black).imePadding()) {
-                      Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                          tool("\u2715", close)
-                          run {
-                              if (!video) tool("Crop") {
+                      Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                          round("Close", "M6 6l12 12M18 6L6 18", onClick = close)
+                          Spacer(Modifier.weight(1f))
+                          if (items.isNotEmpty()) round("Undo", "M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 0 12") { items = items.dropLast(1) }
+                          if (!video) {
+                              round("Save", "M12 4v11M7 11l5 5 5-5M5 20h14") {
+                                  shown?.let { b ->
+                                      try {
+                                          val target = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, android.content.ContentValues())!!
+                                          contentResolver.openOutputStream(target)!!.use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                                          toast("Saved to gallery")
+                                      } catch (e: Exception) { toast("Could not save") }
+                                  }
+                              }
+                              round("Rotate", "M20 12a8 8 0 1 1-3-6M20 3v5h-5") {
+                                  shown?.let { base = Bitmap.createBitmap(it, 0, 0, it.width, it.height, Matrix().apply { postRotate(90f) }, true); items = emptyList(); filter = 0 }
+                              }
+                              round("Crop", "M7 2v15h15M2 7h15v15", crop != null) {
                                   val r = crop
                                   val b = shown
+                                  pen = false
                                   if (r == null) crop = listOf(0.1f, 0.1f, 0.9f, 0.9f)
                                   else if (b != null) {
                                       base = Bitmap.createBitmap(b, (r[0] * b.width).toInt(), (r[1] * b.height).toInt(),
                                           ((r[2] - r[0]) * b.width).toInt(), ((r[3] - r[1]) * b.height).toInt())
                                       items = emptyList()
+                                      filter = 0
                                       crop = null
                                   }
                               }
-                              if (!video) tool("Rotate") {
-                                  shown?.let { base = Bitmap.createBitmap(it, 0, 0, it.width, it.height, Matrix().apply { postRotate(90f) }, true); items = emptyList() }
-                              }
-                              tool("Aa") { typing = true }
-                              tool("\uD83D\uDE0A") { emoji = !emoji }
-                              tool("Undo") { items = items.dropLast(1) }
-                              if (!video) tool("Save") {
-                                  shown?.let { b ->
-                                      try {
-                                          val to = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, android.content.ContentValues())!!
-                                          contentResolver.openOutputStream(to)!!.use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-                                          toast("Saved to gallery")
-                                      } catch (e: Exception) { toast("Could not save") }
-                                  }
-                              }
                           }
+                          round("Sticker", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M8 14a5 5 0 0 0 8 0M9 9h0M15 9h0", emoji) { emoji = !emoji }
+                          round("Text", "M3 19l5-14 5 14M5 14h6M15 19v-6a3 3 0 0 1 6 0v6M15 16h6") { typing = true }
+                          round("Draw", "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3", pen) { pen = !pen; crop = null }
                       }
                       Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                           shown?.let { b ->
-                              Box(Modifier.aspectRatio(b.width.toFloat() / b.height).pointerInput(Unit) {
-                                  detectTransformGestures { at, pan, zoom, _ ->
-                                      val dx = pan.x / size.width
-                                      val dy = pan.y / size.height
+                              Box(Modifier.aspectRatio(b.width.toFloat() / b.height).pointerInput(pen) {
+                                  if (pen) detectDragGestures(onDragStart = { at ->
+                                      items = items + Sticker("", 0f, 0f, 1f, ink, 0, false, listOf(at.x / size.width to at.y / size.height))
+                                  }) { change, _ ->
+                                      items.lastOrNull()?.let { items = items.dropLast(1) + it.copy(line = it.line + (change.position.x / size.width to change.position.y / size.height)) }
+                                  } else detectTransformGestures { at, pan, zoom, _ ->
                                       val r = crop
                                       if (r != null) {
                                           // move the crop corner nearest to the finger
@@ -2278,8 +2308,12 @@ jobs:
                                           val top = y < (r[1] + r[3]) / 2
                                           crop = listOf(if (left) minOf(x, r[2] - 0.1f) else r[0], if (top) minOf(y, r[3] - 0.1f) else r[1],
                                               if (!left) maxOf(x, r[0] + 0.1f) else r[2], if (!top) maxOf(y, r[1] + 0.1f) else r[3])
-                                      } else items.lastOrNull()?.let {
-                                          items = items.dropLast(1) + it.copy(x = it.x + dx, y = it.y + dy, scale = (it.scale * zoom).coerceIn(0.4f, 6f))
+                                      } else {
+                                          val n = items.indexOfLast { it.line.isEmpty() }
+                                          if (n >= 0) items = items.toMutableList().also {
+                                              val t = it[n]
+                                              it[n] = t.copy(x = t.x + pan.x / size.width, y = t.y + pan.y / size.height, scale = (t.scale * zoom).coerceIn(0.4f, 6f))
+                                          }
                                       }
                                   }
                               }) {
@@ -2293,11 +2327,33 @@ jobs:
                           }
                       }
                       if (emoji) EmojiGrid { items = items + Sticker(it, 0.5f, 0.5f, 2f, -1, 0, false); emoji = false }
-                      Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                          TextField(caption, { caption = it.take(500) }, Modifier.weight(1f), placeholder = { Text("Add a caption...") })
-                          tool(if (once) "\u2460 On" else "\u2460") { once = !once }
-                          Button(enabled = !busy, onClick = {
-                              if (video && items.isEmpty()) { send("", caption, once); close() }
+                      if (pen) Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                          listOf(-1, -16777216, -65536, -23296, -256, -16711936, -16711681, -16776961, -65281).forEach { v ->
+                              Box(Modifier.size(if (v == ink) 34.dp else 26.dp).background(C.White, androidx.compose.foundation.shape.CircleShape).padding(2.dp)
+                                  .background(C(v), androidx.compose.foundation.shape.CircleShape).clickable { ink = v })
+                          }
+                      }
+                      else if (!video && crop == null) Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.Center) {
+                          listOf("Original", "B&W", "Warm", "Cool", "Vivid").forEachIndexed { n, label ->
+                              Text(label, Modifier.clickable { filter = n }.padding(11.dp, 6.dp), color = if (filter == n) green else C.White, fontSize = 13.sp)
+                          }
+                      }
+                      val pill = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+                      TextField(caption, { caption = it.take(500) }, Modifier.fillMaxWidth().padding(horizontal = 10.dp), shape = pill, maxLines = 4,
+                          placeholder = { Text("Add a caption...", color = C.LightGray) },
+                          trailingIcon = {
+                              Box(Modifier.padding(end = 8.dp).size(30.dp).border(2.dp, if (once) green else C.White, androidx.compose.foundation.shape.CircleShape)
+                                  .background(if (once) green else C.Transparent, androidx.compose.foundation.shape.CircleShape)
+                                  .clickable { once = !once; toast(if (once) "View once on" else "View once off") }, Alignment.Center) { Text("1", color = C.White) }
+                          },
+                          colors = TextFieldDefaults.colors(focusedContainerColor = C(0xFF1F272A), unfocusedContainerColor = C(0xFF1F272A),
+                              focusedTextColor = C.White, unfocusedTextColor = C.White, focusedIndicatorColor = C.Transparent, unfocusedIndicatorColor = C.Transparent))
+                      Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                          Text(to, Modifier.background(C(0xFF1F272A), pill).padding(16.dp, 9.dp), color = C.White, maxLines = 1)
+                          Spacer(Modifier.weight(1f))
+                          FloatingActionButton({
+                              if (busy) toast("Please wait")
+                              else if (video && items.isEmpty()) { send("", caption, once); close() }
                               else if (video) base?.let { b ->
                                   busy = true
                                   toast("Adding text to video, please wait")
@@ -2311,7 +2367,10 @@ jobs:
                                   val d = data(it)
                                   if (d.length > 900000) toast("Photo is too big, crop it") else { send(d, caption, once); close() }
                               }
-                          }) { Text("Send") }
+                          }, shape = androidx.compose.foundation.shape.CircleShape, containerColor = green, contentColor = C.White) {
+                              if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = C.White)
+                              else Icon(lineIcon("M4 4l17 8-17 8 3-8zM7 12h14"), "Send")
+                          }
                       }
                   }
               }
