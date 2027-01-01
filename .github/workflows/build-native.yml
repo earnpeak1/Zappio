@@ -1,5 +1,8 @@
 name: Build Zappio Native (Kotlin)
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/build-native.yml']
 permissions:
   contents: write
 
@@ -74,6 +77,7 @@ jobs:
               implementation 'io.getstream:stream-webrtc-android:1.3.10'
           }
           EOF
+          printf 'package com.zappio.app\nobject BuildRepo { const val NAME = "%s" }\n' "$GITHUB_REPOSITORY" > app/src/main/java/com/zappio/app/BuildRepo.kt
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
@@ -327,6 +331,11 @@ jobs:
                   offer = intent.getStringExtra("offer").orEmpty()
                   incoming = offer.isNotEmpty()
                   owned = incoming
+                  val prefs = getSharedPreferences("calls", MODE_PRIVATE)
+                  val me = auth.uid.orEmpty()
+                  val entry = listOf(System.currentTimeMillis(), peer, video, if (incoming) "Incoming" else "Outgoing",
+                      intent.getStringExtra("name").orEmpty().replace("\t", " ").replace("\n", " ")).joinToString("\t")
+                  prefs.edit().putString(me, (listOf(entry) + prefs.getString(me, "").orEmpty().lines()).take(50).joinToString("\n")).apply()
                   window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
           
                   val root = FrameLayout(this)
@@ -660,6 +669,7 @@ jobs:
                               }
                               val id = me
                               if (id == null) Login() else key(id) { Home(id) }
+                              UpdateCheck()
                           }
                       }
                   }
@@ -671,6 +681,34 @@ jobs:
                   Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFFD3F0DC)), Alignment.Center) {
                       if (pic != null) Image(pic.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                       else Text(name.take(1).uppercase(), color = green, fontSize = 22.sp)
+                  }
+              }
+
+              @Composable
+              fun UpdateCheck() {
+                  var link by remember { mutableStateOf<String?>(null) }
+                  LaunchedEffect(Unit) {
+                      Thread {
+                          try {
+                              @Suppress("DEPRECATION")
+                              val mine = packageManager.getPackageInfo(packageName, 0).versionCode - 10000
+                              val list = org.json.JSONArray(URL("https://api.github.com/repos/${BuildRepo.NAME}/releases?per_page=15").readText())
+                              var best = mine
+                              for (i in 0 until list.length()) {
+                                  val n = list.getJSONObject(i).getString("tag_name").removePrefix("native-test-").toIntOrNull() ?: continue
+                                  if (n > best) best = n
+                              }
+                              if (best > mine) runOnUiThread {
+                                  link = "https://github.com/${BuildRepo.NAME}/releases/download/native-test-$best/Zappio-Native.apk"
+                              }
+                          } catch (e: Exception) { }
+                      }.start()
+                  }
+                  link?.let { url ->
+                      AlertDialog(onDismissRequest = { link = null }, title = { Text("New update") },
+                          text = { Text("A new version of Zappio is ready.") },
+                          confirmButton = { TextButton({ startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }) { Text("Update now") } },
+                          dismissButton = { TextButton({ link = null }) { Text("Later") } })
                   }
               }
 
@@ -844,7 +882,18 @@ jobs:
                               }
                           }
                           Box(Modifier.weight(1f).fillMaxWidth()) {
-                              LazyColumn(Modifier.fillMaxSize()) {
+                              if (tab == "Calls") {
+                                  val log = getSharedPreferences("calls", MODE_PRIVATE).getString(me, "").orEmpty().lines().filter { it.isNotEmpty() }
+                                  LazyColumn(Modifier.fillMaxSize()) {
+                                      items(log) { line ->
+                                          val f = line.split("\t")
+                                          if (f.size == 5) Column(Modifier.fillMaxWidth().clickable { chat = f[1] }.padding(16.dp, 10.dp)) {
+                                              Text(f[4], fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                              Text("${f[3]} ${if (f[2] == "true") "video" else "voice"} call, ${whenText(f[0].toLongOrNull() ?: 0)}", color = Color.Gray)
+                                          }
+                                      }
+                                  }
+                              } else LazyColumn(Modifier.fillMaxSize()) {
                                   items(shown, key = { it }) { p ->
                                       val last = msgs.lastOrNull { other(it) == p }
                                       Row(Modifier.fillMaxWidth().clickable { chat = p }.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -865,12 +914,18 @@ jobs:
                                       }
                                   }
                               }
-                              FloatingActionButton({ adding = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                              if (tab != "Calls") FloatingActionButton({ adding = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp),
                                   containerColor = green, contentColor = Color.White) { Text("+", fontSize = 28.sp) }
                           }
-                          NavigationBar(containerColor = soft) {
-                              listOf("Chats" to "\uD83D\uDCAC", "Community" to "\uD83D\uDC65").forEach { (label, icon) ->
-                                  NavigationBarItem(tab == label, { tab = label }, { Text(icon, fontSize = 20.sp) }, label = { Text(label) })
+                          Surface(Modifier.fillMaxWidth().padding(14.dp), shape = RoundedCornerShape(36.dp), color = soft, shadowElevation = 6.dp) {
+                              Row(Modifier.padding(vertical = 10.dp)) {
+                                  listOf("Chats" to "\uD83D\uDCAC", "Community" to "\uD83D\uDC65", "Calls" to "\uD83D\uDCDE").forEach { (label, icon) ->
+                                      Column(Modifier.weight(1f).clickable { tab = label }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                          Text(icon, fontSize = 20.sp)
+                                          Text(label, fontSize = 12.sp, color = if (tab == label) green else Color.Gray,
+                                              fontWeight = if (tab == label) FontWeight.Bold else FontWeight.Normal)
+                                      }
+                                  }
                               }
                           }
                       }
