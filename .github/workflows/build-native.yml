@@ -2831,45 +2831,53 @@ jobs:
               private fun download(link: String, size: Long, digest: String) {
                   val file = File(cacheDir, "update.apk")
                   file.delete()
+                  // Android's own downloader keeps going even if the phone pauses Zappio
                   var good = false
-                  var tries = 0
-                  while (!good && tries < 5) {
-                      tries++
-                      try {
-                          val have = file.length()
-                          val c = URL(link).openConnection() as HttpURLConnection
-                          c.connectTimeout = 20000
-                          c.readTimeout = 30000
-                          c.setRequestProperty("Accept-Encoding", "identity")
-                          if (have > 0) c.setRequestProperty("Range", "bytes=$have-")
-                          val resume = c.responseCode == 206
-                          if (c.responseCode != 200 && !resume) throw java.io.IOException("server")
-                          var done = if (resume) have else 0L
-                          c.inputStream.use { input ->
-                              FileOutputStream(file, resume).use { out ->
-                                  val buf = ByteArray(65536)
-                                  var shown = -1L
-                                  while (true) {
-                                      val n = input.read(buf)
-                                      if (n < 0) break
-                                      out.write(buf, 0, n)
-                                      done += n
-                                      val pct = if (size > 0) done * 100 / size else 0
-                                      if (pct != shown) { shown = pct; progress(pct.toInt()) }
-                                  }
+                  try {
+                      val dm = getSystemService(android.app.DownloadManager::class.java)
+                      val prefs = getSharedPreferences("update", 0)
+                      val saved = java.io.File(getExternalFilesDir(null), "update.apk")
+                      var id = if (prefs.getString("link", "") == link) prefs.getLong("id", -1L) else -1L
+                      fun start() {
+                          if (id >= 0) dm.remove(id)
+                          saved.delete()
+                          id = dm.enqueue(android.app.DownloadManager.Request(android.net.Uri.parse(link))
+                              .setTitle("Zappio update")
+                              .setDestinationInExternalFilesDir(this, null, "update.apk"))
+                          prefs.edit().putString("link", link).putLong("id", id).apply()
+                      }
+                      if (id < 0) start()
+                      val until = System.currentTimeMillis() + 30 * 60 * 1000L
+                      var restarted = false
+                      while (System.currentTimeMillis() < until) {
+                          var state = 0
+                          var got = 0L
+                          dm.query(android.app.DownloadManager.Query().setFilterById(id))?.use {
+                              if (it.moveToFirst()) {
+                                  state = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                                  got = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
                               }
                           }
-                          if (size > 0 && file.length() < size) continue
-                          val sha = MessageDigest.getInstance("SHA-256")
-                          file.inputStream().use { input ->
-                              val buf = ByteArray(65536)
-                              while (true) { val n = input.read(buf); if (n < 0) break; sha.update(buf, 0, n) }
-                          }
-                          val hex = sha.digest().joinToString("") { "%02x".format(it) }
-                          good = (size <= 0 || file.length() == size) && (digest.isEmpty() || digest == "sha256:$hex")
-                          if (!good) file.delete()
-                      } catch (e: Exception) { Thread.sleep(2000) }
-                  }
+                          if (state == android.app.DownloadManager.STATUS_SUCCESSFUL && saved.exists()) {
+                              saved.copyTo(file, true)
+                              val sha = MessageDigest.getInstance("SHA-256")
+                              file.inputStream().use { input ->
+                                  val buf = ByteArray(65536)
+                                  while (true) { val n = input.read(buf); if (n < 0) break; sha.update(buf, 0, n) }
+                              }
+                              val hex = sha.digest().joinToString("") { "%02x".format(it) }
+                              good = (size <= 0 || file.length() == size) && (digest.isEmpty() || digest == "sha256:$hex")
+                              if (good || restarted) break
+                              restarted = true
+                              start()
+                          } else if (state == 0 || state == android.app.DownloadManager.STATUS_FAILED || state == android.app.DownloadManager.STATUS_SUCCESSFUL) {
+                              if (restarted) break
+                              restarted = true
+                              start()
+                          } else if (size > 0) progress((got * 100 / size).toInt())
+                          Thread.sleep(1000)
+                      }
+                  } catch (e: Exception) { }
                   if (!good) { done("Download failed. Try another network"); return }
                   try {
                       val installer = packageManager.packageInstaller
@@ -2975,7 +2983,14 @@ jobs:
                   db.document("users/$me").set(data, SetOptions.merge())
                   db.document("card/$me/f/seen").set(data)
               }
-              override fun onResume() { super.onResume(); visible = true; resumes++; ping(false) }
+              override fun onResume() { super.onResume(); visible = true; resumes++; ping(false); saveToken() }
+              // every time the app opens, this phone takes back the notification token
+              fun saveToken() {
+                  val me = auth.uid ?: return
+                  FirebaseMessaging.getInstance().token
+                      .addOnSuccessListener { db.document("tokens/$me").set(mapOf("t" to it)).addOnFailureListener { e -> toast("Notification token not saved: " + e.message) } }
+                      .addOnFailureListener { toast("Notification token error: " + it.message) }
+              }
               override fun onPause() { ping(true); visible = false; super.onPause() }
               override fun onCreate(s: Bundle?) {
                   super.onCreate(s)
