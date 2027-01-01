@@ -137,8 +137,8 @@ jobs:
               override fun onMessageReceived(msg: RemoteMessage) {
                   val d = msg.data
                   if (MainActivity.visible || CallActivity.active) return
-              if (call) FirebaseAuth.getInstance().uid?.let { FirebaseFirestore.getInstance().document("calls/$it").update("ringing", true) }
                   val call = d["type"] != "message"
+                  if (call) FirebaseAuth.getInstance().uid?.let { FirebaseFirestore.getInstance().document("calls/$it").update("ringing", true) }
                   val set = getSharedPreferences("notify", 0)
                   if (!call && !set.getBoolean("msg", true)) return
                   if (!call && d["title"] in getSharedPreferences("mute", 0).all.keys) return
