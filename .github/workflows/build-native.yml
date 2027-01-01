@@ -104,6 +104,7 @@ jobs:
                         <activity android:name=".CallActivity" android:theme="@android:style/Theme.Material.NoActionBar" android:exported="false" android:launchMode="singleTask" android:taskAffinity=".call"
                 android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
               <receiver android:name=".InstallReceiver" android:exported="false"/>
+              <receiver android:name=".ActionReceiver" android:exported="false"/>
               <service android:name=".PushService" android:exported="false">
                 <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>
               </service>
@@ -150,10 +151,68 @@ jobs:
                       b.setCategory(Notification.CATEGORY_CALL).setFullScreenIntent(open, true)
                       if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(45000)
                   }
+                  fun action(act: String, label: String): Notification.Action.Builder {
+                      val send = Intent(this, ActionReceiver::class.java).setAction(act)
+                          .putExtra("tag", d["title"]).putExtra("k", d["k"]).putExtra("u", d["u"])
+                          .putExtra("id", if (act == "decline") d["id"] else d["mid"])
+                      // a reply box needs a mutable PendingIntent on Android 12+
+                      val mutable = if (act == "reply" && Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+                      val pi = PendingIntent.getBroadcast(this, (act + d["title"]).hashCode(), send, PendingIntent.FLAG_UPDATE_CURRENT or mutable)
+                      return Notification.Action.Builder(android.R.drawable.ic_menu_send, label, pi)
+                  }
+                  if (call && d["id"] != null && d["k"] != null) {
+                      b.addAction(action("decline", "Decline").build())
+                      b.addAction(Notification.Action.Builder(android.R.drawable.stat_sys_phone_call, "Answer", open).build())
+                  }
+                  if (!call && d["mid"] != null && d["k"] != null) {
+                      b.addAction(action("reply", "Reply").addRemoteInput(RemoteInput.Builder("text").setLabel("Message").build()).build())
+                      b.addAction(action("read", "Mark as read").build())
+                  }
                   val n = b.setSmallIcon(android.R.drawable.stat_notify_chat)
                       .setContentTitle(d["title"]).setContentText(if (call) "Incoming call, tap to answer" else if (set.getBoolean("preview", true)) d["body"] else "New message").setContentIntent(open).setAutoCancel(true).build()
                             if (call) n.flags = n.flags or Notification.FLAG_INSISTENT
                             nm.notify(if (call) null else d["title"], if (call) 3 else 2, n)
+              }
+          }
+
+          // sends the button press to the same Vercel server as the web app
+          class ActionReceiver : android.content.BroadcastReceiver() {
+              override fun onReceive(context: android.content.Context, intent: Intent) {
+                  val act = intent.action ?: return
+                  val id = intent.getStringExtra("id") ?: return
+                  val body = org.json.JSONObject().put("k", intent.getStringExtra("k"))
+                  if (act == "decline") body.put("decline", id)
+                  else body.put("act", act).put("id", id).put("u", intent.getStringExtra("u"))
+                  if (act == "reply") {
+                      val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence("text")?.toString()?.trim()
+                      if (text.isNullOrEmpty()) return
+                      body.put("text", text)
+                  }
+                  val tag = intent.getStringExtra("tag")
+                  val pending = goAsync()
+                  Thread {
+                      var ok = false
+                      try {
+                          val c = java.net.URL("https://zappio-push.vercel.app/api/notify").openConnection() as java.net.HttpURLConnection
+                          c.connectTimeout = 4000
+                          c.readTimeout = 4000
+                          c.requestMethod = "POST"
+                          c.doOutput = true
+                          c.setRequestProperty("Content-Type", "application/json")
+                          c.outputStream.use { it.write(body.toString().toByteArray()) }
+                          ok = c.responseCode == 200
+                      } catch (e: Exception) { }
+                      val nm = context.getSystemService(NotificationManager::class.java)
+                      if (act == "decline") nm.cancel(3) else if (ok) nm.cancel(tag, 2)
+                      else {
+                          // post it again so the reply box stops spinning
+                          nm.activeNotifications.firstOrNull { it.tag == tag && it.id == 2 }?.let { nm.notify(tag, 2, it.notification) }
+                      }
+                      if (!ok) android.os.Handler(android.os.Looper.getMainLooper()).post {
+                          android.widget.Toast.makeText(context, "Could not send. Open Zappio and try again", android.widget.Toast.LENGTH_LONG).show()
+                      }
+                      pending.finish()
+                  }.start()
               }
           }
           EOF
@@ -1345,6 +1404,7 @@ jobs:
 
           import androidx.compose.foundation.rememberScrollState
           import androidx.compose.foundation.verticalScroll
+          import androidx.compose.foundation.horizontalScroll
           import android.content.Intent
           import android.graphics.Bitmap
           import android.graphics.BitmapFactory
@@ -1519,10 +1579,21 @@ jobs:
               }
           }
 
+          @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
           @Composable
           fun MainActivity.ChatScreen(me: String, peer: String, name: String, thread: List<Msg>, dps: Map<String, String>,
                                       isGroup: Boolean, canPost: Boolean, people: List<String>, titleOf: (String) -> String,
                                       sendTo: (String, Map<String, Any>) -> Unit, back: () -> Unit) {
+              var selected by remember { mutableStateOf<Msg?>(null) }
+              var reply by remember { mutableStateOf<Msg?>(null) }
+              var deleting by remember { mutableStateOf<Msg?>(null) }
+              var attach by remember { mutableStateOf(false) }
+              var contact by remember { mutableStateOf(false) }
+              var find by remember { mutableStateOf<String?>(null) }
+              val marks = getSharedPreferences("marks", 0)
+              var hidden by remember { mutableStateOf(marks.getStringSet("hide$me", emptySet())!!.toSet()) }
+              var wall by remember { mutableStateOf(getSharedPreferences("look", 0).getLong("wall", 0xFFEFE9E0)) }
+              androidx.activity.compose.BackHandler(selected != null || attach || find != null) { selected = null; attach = false; find = null }
               var input by remember { mutableStateOf("") }
               var menu by remember { mutableStateOf(false) }
               var viewing by remember { mutableStateOf<Msg?>(null) }
@@ -1536,6 +1607,26 @@ jobs:
               val prefs = getSharedPreferences("look", 0)
               val media = (LocalConfiguration.current.screenWidthDp * 0.52f).dp
 
+              var shot by remember { mutableStateOf<Uri?>(null) }
+              val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+                  val uri = shot
+                  if (ok && uri != null) Thread {
+                      val data = photoData(uri)
+                      runOnUiThread { if (data != null) sendTo(peer, mapOf("img" to data)) }
+                  }.start()
+              }
+              fun snap() = try {
+                  shot = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, android.content.ContentValues())
+                  camera.launch(shot!!)
+              } catch (e: Exception) { toast("Camera could not open") }
+              val cameraAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) snap() else toast("Camera permission needed") }
+              val place = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+                  val lm = getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+                  val at = if (!ok) null else try { lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time } }
+                      catch (e: SecurityException) { null }
+                  if (at == null) toast("Turn on location and try again")
+                  else sendTo(peer, mapOf("text" to "My location: https://maps.google.com/?q=${at.latitude},${at.longitude}"))
+              }
               DisposableEffect(Unit) { onDispose { voice.release() } }
               LaunchedEffect(voice.playing) { while (voice.playing.isNotEmpty()) { progress = voice.fraction(); delay(100) }; progress = 0f }
               LaunchedEffect(recording) { levels.clear(); while (recording) { delay(100); levels.add(voice.level()) } }
@@ -1553,8 +1644,40 @@ jobs:
                   if (ok) recording = voice.record() else toast("Microphone permission needed")
               }
 
-              Column(Modifier.fillMaxSize().background(Color(prefs.getLong("wall", 0xFFEFE9E0))).doodles()) {
-                  Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+              Column(Modifier.fillMaxSize().background(Color(wall)).doodles()) {
+                  selected?.let { m ->
+                      Column(Modifier.fillMaxWidth().background(Color.White)) {
+                          @Composable
+                          fun act(label: String, d: String, go: () -> Unit) = IconButton({ go(); selected = null }) { Icon(lineIcon(d), label) }
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                              act("Back", "M19 12H5M12 19l-7-7 7-7") {}
+                              Text("1", Modifier.weight(1f), fontSize = 20.sp, color = Color.Black)
+                              if (!m.del) act("Reply", "M9 6l-5 5 5 5M4 11h9a7 7 0 0 1 7 7") { reply = m }
+                              if (!m.del) act("Star", "M12 3l2.7 5.6 6.1.8-4.5 4.2 1.2 6.1L12 16.8l-5.5 2.9 1.2-6.1-4.5-4.2 6.1-.8z") {
+                                  val old = marks.getStringSet("star$me", emptySet())!!
+                                  marks.edit().putStringSet("star$me", if (m.id in old) old - m.id else old + m.id).apply()
+                                  toast(if (m.id in old) "Unstarred" else "Starred")
+                              }
+                              act("Delete", "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14") { deleting = m }
+                              if (!m.del && (m.img.isNotEmpty() || m.vid.isNotEmpty())) act("Forward", "M15 6l5 5-5 5M20 11h-9a7 7 0 0 0-7 7") { forward = m }
+                              if (!m.del && m.aud.isEmpty()) act("Copy", "M9 9h11v11H9zM5 15H4V4h11v1") {
+                                  (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                      .setPrimaryClip(android.content.ClipData.newPlainText("Zappio", m.text))
+                              }
+                          }
+                          if (!m.del) Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                              listOf("\uD83D\uDC4D", "\u2764\uFE0F", "\uD83D\uDE02", "\uD83D\uDE2E", "\uD83D\uDE22", "\uD83D\uDE4F", "\uD83C\uDF89").forEach { e ->
+                                  Text(e, Modifier.clickable {
+                                      db.document("messages/${m.id}").update(com.google.firebase.firestore.FieldPath.of("r", me),
+                                          if (m.r[me] == e) FieldValue.delete() else e)
+                                      selected = null
+                                  }.padding(6.dp), fontSize = 26.sp)
+                              }
+                          }
+                      }
+                  }
+                  find?.let { q -> TextField(q, { find = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search in chat") }, singleLine = true) }
+                  if (selected == null) Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                       IconButton(back) { Icon(lineIcon("M19 12H5M12 19l-7-7 7-7"), "Back") }
                       Box(Modifier.clickable { if (!isGroup) profile = true }) { Avatar(dps[peer].orEmpty(), name) }
                       Text(name, Modifier.weight(1f).clickable { if (!isGroup) profile = true }.padding(start = 10.dp), fontSize = 19.sp, maxLines = 1, color = Color.Black)
@@ -1570,6 +1693,14 @@ jobs:
                       Box {
                           TextButton({ menu = true }) { Text("\u22EE", fontSize = 26.sp, color = Color.Black) }
                           DropdownMenu(menu, { menu = false }) {
+                              if (!isGroup) DropdownMenuItem({ Text("View contact") }, { menu = false; profile = true })
+                              DropdownMenuItem({ Text("Search") }, { menu = false; find = "" })
+                              if (!isGroup) DropdownMenuItem({ Text("Media, links and docs") }, { menu = false; profile = true })
+                              DropdownMenuItem({ Text("Chat theme") }, {
+                                  val all = listOf(0xFFEFE9E0, 0xFFE3F2FD, 0xFFE8F5E9, 0xFFFCE4EC)
+                                  wall = all[(all.indexOf(wall) + 1) % all.size]
+                                  getSharedPreferences("look", 0).edit().putLong("wall", wall).apply()
+                              })
                               if (!isGroup) DropdownMenuItem({ Text("Block") }, {
                                   menu = false
                                   db.document("users/$me").set(mapOf("blocked" to FieldValue.arrayUnion(peer)), SetOptions.merge())
@@ -1580,7 +1711,7 @@ jobs:
                       }
                   }
                   LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), reverseLayout = true) {
-                      val list = thread.asReversed()
+                      val list = thread.asReversed().filter { it.id !in hidden && it.text.contains(find.orEmpty(), true) }
                       items(list.size, key = { list[it].id }) { i ->
                           val m = list[i]
                           val mine = m.from == me
@@ -1606,7 +1737,7 @@ jobs:
                               if (i == list.lastIndex || day(list[i + 1].at) != day(m.at)) Text(dayLabel(m.at),
                                   Modifier.padding(8.dp).background(Color.White, RoundedCornerShape(10.dp)).padding(12.dp, 5.dp),
                                   fontSize = 13.sp, color = Color.Gray)
-                              Row(Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                              Row(Modifier.fillMaxWidth().background(if (selected?.id == m.id) green.copy(alpha = 0.25f) else Color.Transparent).combinedClickable(onClick = { if (selected != null) selected = m }, onLongClick = { selected = m }).padding(vertical = 3.dp),
                                   horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
                                   verticalAlignment = Alignment.CenterVertically) {
                                   val isMedia = pic != null || isVideo
@@ -1616,16 +1747,18 @@ jobs:
                                           .clickable { forward = m }, Alignment.Center) { Text("\u21AA", color = Color.White, fontSize = 18.sp) }
                                   }
                                   if (isMedia && mine) forwardButton()
-                                  Column(Modifier.widthIn(max = 300.dp).shadow(1.dp, shape)
+                                  Column(Modifier.widthIn(max = 300.dp).shadow(1.dp, shape).combinedClickable(onClick = { if (selected != null) selected = m }, onLongClick = { selected = m })
                                       .background(if (mine) Color(0xFFD9FDD3) else Color.White, shape)
                                       .padding(if (isMedia) 3.dp else 9.dp)) {
                                       if (m.g && !mine) Text(m.n, color = green, fontSize = 12.sp)
+                                      if (m.qt.isNotEmpty()) Text(m.qn + "\n" + m.qt, Modifier.background(Color(0x14000000), RoundedCornerShape(8.dp)).padding(8.dp),
+                                          fontSize = 13.sp, maxLines = 3, color = Color.DarkGray)
                                       if (isMedia) {
                                           val shown = if (isVideo) thumbs[m.vid] else pic
                                           val ratio = (shown?.let { it.width.toFloat() / it.height } ?: 0.8f).coerceIn(0.8f, 1.8f)
                                           val width = if (ratio > 1.1f) media * 1.35f else media
                                           Box(Modifier.width(width).aspectRatio(ratio).clip(RoundedCornerShape(12.dp)).background(Color.Black)
-                                              .clickable { viewing = m }) {
+                                              .combinedClickable(onClick = { viewing = m }, onLongClick = { selected = m })) {
                                               if (shown != null) Image(shown.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                               if (isVideo) {
                                                   Box(Modifier.align(Alignment.Center).size(52.dp).background(Color(0x88000000), CircleShape),
@@ -1672,9 +1805,13 @@ jobs:
                                   }
                                   if (isMedia && !mine) forwardButton()
                               }
+                              if (m.r.isNotEmpty()) Text(m.r.values.joinToString(" "), Modifier.align(if (mine) Alignment.End else Alignment.Start)
+                                  .background(Color.White, RoundedCornerShape(12.dp)).padding(8.dp, 2.dp), fontSize = 14.sp)
                           }
                       }
                   }
+                  reply?.let { m -> Text("Replying: " + m.text.take(60) + "  (tap to cancel)",
+                      Modifier.fillMaxWidth().background(Color.White).clickable { reply = null }.padding(14.dp), color = green, maxLines = 2) }
                   if (!canPost) Text("Only admins can post", Modifier.padding(16.dp), color = Color.Gray)
                   else Row(Modifier.padding(8.dp), verticalAlignment = Alignment.Bottom) {
                       TextField(input, { input = it }, Modifier.weight(1f).shadow(1.dp, RoundedCornerShape(28.dp)),
@@ -1684,8 +1821,9 @@ jobs:
                               focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
                           trailingIcon = {
                               if (recording) IconButton({ voice.stop(); recording = false }) { Icon(lineIcon("M6 6l12 12M18 6L6 18"), "Cancel") }
-                              else IconButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) {
-                                  Icon(lineIcon("M21 11l-9 9a6 6 0 0 1-8.500-8.500l9-9a4 4 0 0 1 5.700 5.700l-9 9a2 2 0 0 1-2.800-2.800l8.500-8.500"), "Photo or video")
+                              else Row {
+                                  IconButton({ attach = !attach }) { Icon(lineIcon("M21 11l-9 9a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8l8.5-8.5"), "Attach") }
+                                  if (input.isEmpty()) IconButton({ cameraAsk.launch("android.permission.CAMERA") }) { Icon(lineIcon("M3 7h4l2-3h6l2 3h4v13H3zM8 13a4 4 0 1 0 8 0a4 4 0 1 0-8 0"), "Camera") }
                               }
                           })
                       val typed = input.isNotBlank()
@@ -1697,7 +1835,9 @@ jobs:
                               val wave = List(32) { n -> if (all.isEmpty()) 40 else (all[n * all.size / 32] * 100 / top).coerceAtLeast(8) }
                               voice.stop()?.let { sendTo(peer, mapOf("aud" to it.first, "dur" to it.second, "wave" to wave)) }
                           } else if (typed) {
-                              sendTo(peer, mapOf("text" to input.trim()))
+                              sendTo(peer, mapOf<String, Any>("text" to input.trim()) + (reply?.let {
+                                  mapOf("q" to mapOf("n" to (if (it.from == me) "You" else it.n.ifEmpty { name }), "t" to it.text.take(80))) } ?: emptyMap()))
+                              reply = null
                               input = ""
                           } else mic.launch("android.permission.RECORD_AUDIO")
                       }, Modifier.padding(start = 8.dp), shape = CircleShape, containerColor = green, contentColor = Color.White) {
@@ -1705,8 +1845,46 @@ jobs:
                               else "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4"), "Send")
                       }
                   }
+          if (attach && canPost) Row(Modifier.fillMaxWidth().background(Color.White).horizontalScroll(rememberScrollState()).padding(8.dp)) {
+              listOf<Triple<String, Long, () -> Unit>>(
+                  Triple("Gallery", 0xFF007AFF, { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }),
+                  Triple("Camera", 0xFFFF2D6F, { cameraAsk.launch("android.permission.CAMERA") }),
+                  Triple("Location", 0xFF00B589, { place.launch("android.permission.ACCESS_COARSE_LOCATION") }),
+                  Triple("Contact", 0xFF009DE2, { contact = true }),
+                  Triple("Event", 0xFFE8335F, { input = "Event: \nDate: \nPlace: " })
+              ).forEach { (label, color, go) ->
+                  Column(Modifier.clickable { attach = false; go() }.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                      Box(Modifier.size(56.dp).background(Color(color), CircleShape), Alignment.Center) { Text(label.take(1), color = Color.White, fontSize = 22.sp) }
+                      Text(label, fontSize = 13.sp, color = Color.Gray)
+                  }
+              }
+          }
               }
 
+              deleting?.let { m ->
+                  AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete message?") },
+                      confirmButton = { TextButton({
+                          hidden = hidden + m.id
+                          marks.edit().putStringSet("hide$me", hidden).apply()
+                          deleting = null
+                      }) { Text("Delete for me") } },
+                      dismissButton = { if (m.from == me && !m.del) TextButton({
+                          db.document("messages/${m.id}").update(mapOf("del" to true, "text" to "This message was deleted", "img" to "",
+                              "vid" to "", "aud" to "", "wave" to FieldValue.delete(), "q" to FieldValue.delete(), "r" to FieldValue.delete()))
+                          deleting = null
+                      }) { Text("Delete for everyone") } })
+              }
+              if (contact) AlertDialog(onDismissRequest = { contact = false }, title = { Text("Share contact") }, confirmButton = {},
+                  text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                      people.forEach { p -> Text(titleOf(p), Modifier.fillMaxWidth().clickable {
+                          contact = false
+                          db.document("card/$p/f/code").get().addOnCompleteListener {
+                              val c = if (it.isSuccessful) it.result.getString("code").orEmpty() else ""
+                              if (c.isEmpty()) toast("This contact's code is hidden")
+                              else sendTo(peer, mapOf("text" to "Contact: ${titleOf(p)}\nZappio code: $c"))
+                          }
+                      }.padding(14.dp)) }
+                  } })
               if (profile) ContactProfile(me, peer, name, dps[peer].orEmpty(), thread) { profile = false }
               viewing?.let { m ->
                   Dialog({ viewing = null }, DialogProperties(usePlatformDefaultWidth = false)) {
@@ -1882,7 +2060,8 @@ jobs:
           data class Msg(val id: String, val from: String, val to: String, val text: String, val st: Long, val at: Long,
               val img: String, val aud: String, val dur: Long, val once: Boolean,
               val g: Boolean, val n: String,
-              val vid: String = "", val wave: List<Int> = emptyList())
+              val vid: String = "", val wave: List<Int> = emptyList(),
+              val r: Map<String, String> = emptyMap(), val qn: String = "", val qt: String = "", val del: Boolean = false)
 
           data class Group(val name: String, val type: String, val owner: String, val members: List<String>, val admins: List<String>)
 
@@ -2065,7 +2244,10 @@ jobs:
                                   it.getString("img").orEmpty(), it.getString("aud").orEmpty(),
                                   it.getLong("dur") ?: 0, it.getBoolean("once") == true,
                                   it.getBoolean("g") == true, it.getString("n").orEmpty(), it.getString("vid").orEmpty(),
-                                  (it.get("wave") as? List<*>).orEmpty().mapNotNull { v -> (v as? Number)?.toInt() })
+                                  (it.get("wave") as? List<*>).orEmpty().mapNotNull { v -> (v as? Number)?.toInt() },
+                                (it.get("r") as? Map<*, *>).orEmpty().entries.associate { x -> x.key.toString() to x.value.toString() },
+                                (it.get("q") as? Map<*, *>)?.get("n")?.toString().orEmpty(), (it.get("q") as? Map<*, *>)?.get("t")?.toString().orEmpty(),
+                                it.getBoolean("del") == true)
                           }?.sortedBy { it.at } ?: emptyList()
                       }
                       val c = db.collection("groups").whereArrayContains("members", me).addSnapshotListener { q, _ ->
@@ -2126,6 +2308,7 @@ jobs:
                       var tab by remember { mutableStateOf("Chats") }
                       var menu by remember { mutableStateOf(false) }
                       var settings by remember { mutableStateOf(false) }
+                      var starred by remember { mutableStateOf(false) }
                       var adding by remember { mutableStateOf(false) }
                       var creating by remember { mutableStateOf(false) }
                       var code by remember { mutableStateOf("") }
@@ -2143,6 +2326,11 @@ jobs:
                                   DropdownMenu(menu, { menu = false }) {
                                       DropdownMenuItem({ Text("My code: $myCode") }, { menu = false })
                                       DropdownMenuItem({ Text("New group") }, { menu = false; creating = true })
+                                      DropdownMenuItem({ Text("Starred") }, { menu = false; starred = true })
+                                      DropdownMenuItem({ Text("Read all") }, {
+                                          menu = false
+                                          msgs.filter { it.to == me && it.st == 0L }.forEach { db.document("messages/${it.id}").update("st", if (noReceipt) 1 else 2) }
+                                      })
                                       DropdownMenuItem({ Text("Settings") }, { menu = false; settings = true })
                                       if (Build.VERSION.SDK_INT >= 34) DropdownMenuItem({ Text("Full-screen calls") }, {
                                           menu = false
@@ -2267,6 +2455,14 @@ jobs:
                                   }
                               }
                           }
+                      }
+                      if (starred) {
+                          val ids = getSharedPreferences("marks", 0).getStringSet("star$me", emptySet())!!
+                          AlertDialog(onDismissRequest = { starred = false }, title = { Text("Starred messages") },
+                              confirmButton = { TextButton({ starred = false }) { Text("Close") } },
+                              text = { LazyColumn { items(msgs.filter { it.id in ids && !it.del }) { m ->
+                                  Text(title(other(m)) + ": " + m.text, Modifier.fillMaxWidth().clickable { starred = false; chat = other(m) }.padding(12.dp))
+                              } } })
                       }
                       if (settings) SettingsScreen(me, myCode, noReceipt, people.filter { it !in groups }, msgs, { title(it) }) { settings = false }
                       if (adding) AlertDialog(
