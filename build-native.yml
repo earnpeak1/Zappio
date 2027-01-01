@@ -1,0 +1,977 @@
+name: Build Zappio Native (Kotlin)
+on: workflow_dispatch
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+
+      - name: Create project
+        run: |
+          mkdir -p native/app/src/main/java/com/zappio/app native/app/src/main/res/drawable-nodpi
+          cp icon-512.png native/app/src/main/res/drawable-nodpi/ic_app.png
+          cp google-services.json native/app/
+          cd native
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          printf 'android.useAndroidX=true\norg.gradle.jvmargs=-Xmx3g\n' > gradle.properties
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+              id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
+              id 'org.jetbrains.kotlin.plugin.compose' version '2.0.21' apply false
+              id 'com.google.gms.google-services' version '4.4.2' apply false
+          }
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+              id 'org.jetbrains.kotlin.plugin.compose'
+              id 'com.google.gms.google-services'
+          }
+          android {
+              namespace 'com.zappio.app'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.zappio.app'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 10000 + (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+                  versionName '2.0'
+                  ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+              }
+              signingConfigs { zap {
+                  storeFile rootProject.file('zappio.p12')
+                  storePassword System.getenv('KS_PASS')
+                  keyAlias 'zappio'
+                  keyPassword System.getenv('KS_PASS')
+              } }
+              buildTypes { release { signingConfig signingConfigs.zap } }
+              buildFeatures { compose true }
+              compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+              kotlinOptions { jvmTarget = '17' }
+              lint { checkReleaseBuilds false }
+          }
+          dependencies {
+              implementation platform('androidx.compose:compose-bom:2024.12.01')
+              implementation 'androidx.compose.material3:material3'
+              implementation 'androidx.activity:activity-compose:1.9.3'
+              implementation platform('com.google.firebase:firebase-bom:33.7.0')
+              implementation 'com.google.firebase:firebase-auth'
+              implementation 'com.google.firebase:firebase-firestore'
+              implementation 'com.google.firebase:firebase-messaging'
+              implementation 'io.getstream:stream-webrtc-android:1.3.10'
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.CAMERA"/>
+            <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+            <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+                      <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+                      <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+                      <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
+            <uses-feature android:name="android.hardware.camera" android:required="false"/>
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+            <application android:label="Zappio" android:icon="@drawable/ic_app">
+              <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+                android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.Material.NoActionBar">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+              <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone|camera"/>
+                        <activity android:name=".CallActivity" android:exported="false" android:launchMode="singleTask" android:taskAffinity=".call"
+                android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
+              <service android:name=".PushService" android:exported="false">
+                <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>
+              </service>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/com/zappio/app/PushService.kt <<'EOF'
+          package com.zappio.app
+
+          import android.app.*
+          import android.content.Intent
+          import android.os.Build
+          import com.google.firebase.auth.FirebaseAuth
+          import com.google.firebase.firestore.FirebaseFirestore
+          import com.google.firebase.messaging.FirebaseMessagingService
+          import com.google.firebase.messaging.RemoteMessage
+
+          class PushService : FirebaseMessagingService() {
+              override fun onNewToken(token: String) {
+                  val me = FirebaseAuth.getInstance().uid ?: return
+                  FirebaseFirestore.getInstance().document("tokens/$me").set(mapOf("t" to token))
+              }
+              override fun onMessageReceived(msg: RemoteMessage) {
+                  val d = msg.data
+                  if (MainActivity.visible || CallActivity.active) return
+                  val call = d["type"] != "message"
+                  val nm = getSystemService(NotificationManager::class.java)
+                  val b = if (Build.VERSION.SDK_INT >= 26) {
+                      val ch = NotificationChannel(if (call) "call" else "msg", if (call) "Calls" else "Messages", NotificationManager.IMPORTANCE_HIGH)
+                      if (call) ch.setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE),
+                          android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
+                      nm.createNotificationChannel(ch)
+                      Notification.Builder(this, ch.id)
+                  } else Notification.Builder(this).setDefaults(Notification.DEFAULT_ALL)
+                  val target = if (call) Intent(this, CallActivity::class.java).putExtra("push", true)
+                                else Intent(this, MainActivity::class.java)
+                            val open = PendingIntent.getActivity(this, if (call) 2 else 0, target,
+                                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                  if (call) {
+                      b.setCategory(Notification.CATEGORY_CALL).setFullScreenIntent(open, true)
+                      if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(45000)
+                  }
+                  val n = b.setSmallIcon(android.R.drawable.stat_notify_chat)
+                      .setContentTitle(d["title"]).setContentText(if (call) "Incoming call, tap to answer" else d["body"]).setContentIntent(open).setAutoCancel(true).build()
+                            if (call) n.flags = n.flags or Notification.FLAG_INSISTENT
+                            nm.notify(if (call) null else d["title"], if (call) 3 else 2, n)
+              }
+          }
+          EOF
+          cat > app/src/main/java/com/zappio/app/Media.kt <<'EOF'
+          package com.zappio.app
+
+          import android.graphics.*
+          import android.media.MediaPlayer
+          import android.media.MediaRecorder
+          import android.net.Uri
+          import android.os.Build
+          import android.util.Base64
+          import androidx.activity.ComponentActivity
+          import java.io.ByteArrayOutputStream
+          import java.io.File
+
+          fun bytes(dataUrl: String): ByteArray = Base64.decode(dataUrl.substringAfter("base64,"), Base64.DEFAULT)
+
+          fun bitmap(dataUrl: String): Bitmap? = try {
+              val b = bytes(dataUrl)
+              BitmapFactory.decodeByteArray(b, 0, b.size)
+          } catch (e: Exception) { null }
+
+          // Same format as the web app: JPEG data URL, small enough for one Firestore document
+          fun ComponentActivity.photoData(uri: Uri): String? = try {
+              val src = if (Build.VERSION.SDK_INT >= 28)
+                  ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { d, info, _ ->
+                      d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                      d.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 1280))
+                  }
+              else contentResolver.openInputStream(uri)!!.use {
+                  BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 4 })!!
+              }
+              val r = minOf(1f, 1280f / maxOf(src.width, src.height))
+              val small = Bitmap.createScaledBitmap(src, (src.width * r).toInt(), (src.height * r).toInt(), true)
+              val out = ByteArrayOutputStream()
+              small.compress(Bitmap.CompressFormat.JPEG, 65, out)
+              ("data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)).takeIf { it.length < 900000 }
+          } catch (e: Exception) { null }
+
+          class Voice(private val app: ComponentActivity) {
+              private var rec: MediaRecorder? = null
+              private var player: MediaPlayer? = null
+              private var start = 0L
+              private val file = File(app.cacheDir, "rec.m4a")
+
+              @Suppress("DEPRECATION")
+              fun record(): Boolean {
+                  val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(app) else MediaRecorder()
+                  return try {
+                      r.setAudioSource(MediaRecorder.AudioSource.MIC)
+                      r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                      r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                      r.setAudioEncodingBitRate(24000)
+                      r.setAudioSamplingRate(22050)
+                      r.setMaxDuration(180000)
+                      r.setOutputFile(file.path)
+                      r.prepare()
+                      r.start()
+                      rec = r
+                      start = System.currentTimeMillis()
+                      true
+                  } catch (e: Exception) { r.release(); false }
+              }
+
+              // returns data URL and seconds, or null if too short
+              fun stop(): Pair<String, Long>? {
+                  val r = rec ?: return null
+                  rec = null
+                  val ok = try { r.stop(); true } catch (e: Exception) { false }
+                  r.release()
+                  val secs = minOf(180L, (System.currentTimeMillis() - start + 500) / 1000)
+                  if (!ok || secs < 1) return null
+                  return "data:audio/mp4;base64," + Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) to secs
+              }
+
+              fun play(id: String, dataUrl: String) {
+                  player?.release()
+                  try {
+                      val f = File(app.cacheDir, "play_$id").apply { writeBytes(bytes(dataUrl)) }
+                      player = MediaPlayer().apply { setDataSource(f.path); prepare(); start() }
+                  } catch (e: Exception) { player = null }
+              }
+
+              fun release() { stop(); player?.release(); player = null }
+          }
+          EOF
+          cat > app/src/main/java/com/zappio/app/CallService.kt <<'EOF'
+          package com.zappio.app
+
+          import android.app.*
+          import android.content.Intent
+          import android.content.pm.ServiceInfo
+          import android.os.Build
+          import android.os.IBinder
+
+          // keeps mic and camera working while the app is in the background
+          class CallService : Service() {
+              override fun onBind(i: Intent?): IBinder? = null
+
+              override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
+                  val b = if (Build.VERSION.SDK_INT >= 26) {
+                      getSystemService(NotificationManager::class.java).createNotificationChannel(
+                          NotificationChannel("ongoing", "Ongoing call", NotificationManager.IMPORTANCE_LOW))
+                      Notification.Builder(this, "ongoing")
+                  } else Notification.Builder(this)
+                  val back = PendingIntent.getActivity(this, 1,
+                      Intent(this, CallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+                  val n = b.setSmallIcon(android.R.drawable.stat_sys_phone_call).setContentTitle("Zappio call")
+                      .setContentText("Tap to return to the call").setContentIntent(back).setOngoing(true).build()
+                  try {
+                      if (Build.VERSION.SDK_INT >= 30) {
+                          var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                          if (i?.getBooleanExtra("video", false) == true) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+                          startForeground(7, n, type)
+                      } else startForeground(7, n)
+                  } catch (e: Exception) { stopSelf() }
+                  return START_NOT_STICKY
+              }
+          }
+          EOF
+          cat > app/src/main/java/com/zappio/app/CallActivity.kt <<'EOF'
+          package com.zappio.app
+
+          import android.content.Context
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.media.AudioManager
+          import android.media.Ringtone
+          import android.media.RingtoneManager
+          import android.os.*
+          import android.view.*
+          import android.widget.*
+          import androidx.activity.ComponentActivity
+          import androidx.activity.result.contract.ActivityResultContracts
+          import com.google.firebase.firestore.FieldValue
+          import com.google.firebase.firestore.ListenerRegistration
+          import org.json.JSONObject
+          import org.webrtc.*
+          import java.net.HttpURLConnection
+          import java.net.URL
+
+          // Same signaling as the web app: calls/{callee} holds offer and answer as JSON
+          class CallActivity : ComponentActivity() {
+              companion object { var active = false }
+              private val main = Handler(Looper.getMainLooper())
+              private val egl by lazy { EglBase.create() }
+              private var factory: PeerConnectionFactory? = null
+              private var pc: PeerConnection? = null
+              private var capturer: CameraVideoCapturer? = null
+              private var helper: SurfaceTextureHelper? = null
+              private var audioTrack: AudioTrack? = null
+              private var reg: ListenerRegistration? = null
+              private var ring: Ringtone? = null
+              private lateinit var remote: SurfaceViewRenderer
+              private lateinit var local: SurfaceViewRenderer
+              private lateinit var status: TextView
+              private lateinit var bar: LinearLayout
+              private var video = false
+              private var incoming = false
+              private var owned = false
+              private var sent = false
+              private var ended = false
+              private var peer = ""
+              private var offer = ""
+
+              private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+                  if (r.values.all { it }) start() else finishCall("Permission needed")
+              }
+
+              override fun onCreate(state: Bundle?) {
+                  super.onCreate(state)
+                  getSystemService(android.app.NotificationManager::class.java).cancel(3)
+                  if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
+                  if (intent.getBooleanExtra("push", false)) return openFromPush()
+                  active = true
+                  peer = intent.getStringExtra("peer") ?: return finish()
+                  onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+                      override fun handleOnBackPressed() { moveTaskToBack(true) }
+                  })
+                  video = intent.getBooleanExtra("video", false)
+                  offer = intent.getStringExtra("offer").orEmpty()
+                  incoming = offer.isNotEmpty()
+                  owned = incoming
+                  window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+          
+                  val root = FrameLayout(this)
+                  root.setBackgroundColor(0xFF06140B.toInt())
+                  remote = SurfaceViewRenderer(this)
+                  local = SurfaceViewRenderer(this)
+                  remote.init(egl.eglBaseContext, null)
+                  local.init(egl.eglBaseContext, null)
+                  local.setZOrderMediaOverlay(true)
+                  root.addView(remote, FrameLayout.LayoutParams(-1, -1))
+                  root.addView(local, FrameLayout.LayoutParams(300, 400, Gravity.END or Gravity.TOP))
+                  if (!video) { remote.visibility = View.GONE; local.visibility = View.GONE }
+                  status = TextView(this).apply {
+                      textSize = 22f; gravity = Gravity.CENTER; setTextColor(-1); setPadding(32, 120, 32, 0)
+                      text = intent.getStringExtra("name").orEmpty() + "\n" + if (incoming) "Incoming call" else "Calling..."
+                  }
+                  root.addView(status, FrameLayout.LayoutParams(-1, -2))
+                  bar = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(16, 16, 16, 64) }
+                  root.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+                  setContentView(root)
+
+                  if (incoming) {
+                      ring = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
+                      if (Build.VERSION.SDK_INT >= 28) ring?.isLooping = true
+                      ring?.play()
+                      button("Decline") { finishCall(null) }
+                      button("Accept") { ring?.stop(); request() }
+                      watch()
+                  } else request()
+                  main.postDelayed({ if (pc?.iceConnectionState() != PeerConnection.IceConnectionState.CONNECTED &&
+                      pc?.iceConnectionState() != PeerConnection.IceConnectionState.COMPLETED) finishCall("No answer") }, 60000)
+              }
+
+              private fun openFromPush() {
+                  val me = auth.uid ?: return finish()
+                  db.document("calls/$me").get(com.google.firebase.firestore.Source.SERVER)
+                      .addOnFailureListener { finish() }
+                      .addOnSuccessListener { d ->
+                          val from = d.getString("from")
+                          val offer = d.getString("offer")
+                          val at = d.getTimestamp("at")?.toDate()?.time ?: 0
+                          if (from == null || offer == null || d.getString("answer") != null || System.currentTimeMillis() - at > 60000) {
+                              Toast.makeText(this, "Call ended", Toast.LENGTH_SHORT).show()
+                              finish()
+                          } else db.document("pub/$from").get().addOnCompleteListener {
+                              val name = if (it.isSuccessful) it.result.getString("name") else null
+                              setIntent(Intent(this, CallActivity::class.java).putExtra("peer", from).putExtra("offer", offer)
+                                  .putExtra("video", d.getBoolean("video") == true).putExtra("name", name ?: "Zappio user"))
+                              recreate()
+                          }
+                      }
+              }
+
+              private fun button(label: String, onClick: (Button) -> Unit) {
+                  val b = Button(this)
+                  b.text = label
+                  b.setOnClickListener { onClick(b) }
+                  bar.addView(b)
+              }
+
+              private fun doc() = db.document("calls/" + if (incoming) auth.uid else peer)
+
+              private fun request() {
+                  bar.removeAllViews()
+                  button("End") { finishCall(null) }
+                  ask.launch(if (video) arrayOf("android.permission.RECORD_AUDIO", "android.permission.CAMERA")
+                      else arrayOf("android.permission.RECORD_AUDIO"))
+              }
+
+              // TURN password comes from the same Vercel server as the web app
+              private fun start() {
+                  val service = Intent(this, CallService::class.java).putExtra("video", video)
+                  if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
+                  val user = auth.currentUser ?: return finishCall("Please log in")
+                  user.getIdToken(false).addOnFailureListener { finishCall("No internet") }.addOnSuccessListener { t ->
+                      Thread {
+                          var turn: JSONObject? = null
+                          try {
+                              val c = URL("https://zappio-push.vercel.app/api/notify").openConnection() as HttpURLConnection
+                              c.connectTimeout = 4000
+                              c.readTimeout = 4000
+                              c.requestMethod = "POST"
+                              c.doOutput = true
+                              c.setRequestProperty("Content-Type", "application/json")
+                              c.setRequestProperty("Authorization", "Bearer ${t.token}")
+                              c.outputStream.use { it.write("{\"ice\":true}".toByteArray()) }
+                              turn = JSONObject(c.inputStream.bufferedReader().readText())
+                          } catch (e: Exception) { }
+                          runOnUiThread { if (!ended) connect(turn) }
+                      }.start()
+                  }
+              }
+
+              private fun connect(turn: JSONObject?) {
+                  val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                  audio.mode = AudioManager.MODE_IN_COMMUNICATION
+                  audio.isSpeakerphoneOn = video
+                  PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(applicationContext).createInitializationOptions())
+                  val f = PeerConnectionFactory.builder()
+                      .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true))
+                      .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
+                      .createPeerConnectionFactory()
+                  factory = f
+                  val ice = mutableListOf(
+                      PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
+                      PeerConnection.IceServer.builder("stun:stun.relay.metered.ca:80").createIceServer())
+                  if (turn != null && turn.has("username")) ice.add(PeerConnection.IceServer.builder(listOf(
+                      "turn:global.relay.metered.ca:80", "turn:global.relay.metered.ca:80?transport=tcp",
+                      "turn:global.relay.metered.ca:443", "turns:global.relay.metered.ca:443?transport=tcp"))
+                      .setUsername(turn.getString("username")).setPassword(turn.getString("credential")).createIceServer())
+                  val config = PeerConnection.RTCConfiguration(ice)
+                  config.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+                  val conn = f.createPeerConnection(config, object : PeerConnection.Observer {
+                      override fun onIceConnectionChange(s: PeerConnection.IceConnectionState?) {
+                          runOnUiThread {
+                              if (s == PeerConnection.IceConnectionState.CONNECTED) status.text = if (video) "" else intent.getStringExtra("name").orEmpty() + "\nConnected"
+                              if (s == PeerConnection.IceConnectionState.FAILED) finishCall("Connection failed")
+                          }
+                      }
+                      override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
+                          (receiver?.track() as? VideoTrack)?.addSink(remote)
+                      }
+                      override fun onSignalingChange(s: PeerConnection.SignalingState?) {}
+                      override fun onIceConnectionReceivingChange(b: Boolean) {}
+                      override fun onIceGatheringChange(s: PeerConnection.IceGatheringState?) {}
+                      override fun onIceCandidate(c: IceCandidate?) {}
+                      override fun onIceCandidatesRemoved(c: Array<out IceCandidate>?) {}
+                      override fun onAddStream(s: MediaStream?) {}
+                      override fun onRemoveStream(s: MediaStream?) {}
+                      override fun onDataChannel(d: DataChannel?) {}
+                      override fun onRenegotiationNeeded() {}
+                  }) ?: return finishCall("Call could not start")
+                  pc = conn
+
+                  audioTrack = f.createAudioTrack("a0", f.createAudioSource(MediaConstraints()))
+                  conn.addTrack(audioTrack, listOf("s0"))
+                  if (video) {
+                      val cams = Camera2Enumerator(this)
+                      val name = cams.deviceNames.firstOrNull { cams.isFrontFacing(it) } ?: cams.deviceNames.firstOrNull()
+                      if (name != null) {
+                          val cap = cams.createCapturer(name, null)
+                          val source = f.createVideoSource(false)
+                          helper = SurfaceTextureHelper.create("cam", egl.eglBaseContext)
+                          cap.initialize(helper, applicationContext, source.capturerObserver)
+                          cap.startCapture(640, 480, 30)
+                          capturer = cap
+                          val track = f.createVideoTrack("v0", source)
+                          track.addSink(local)
+                          conn.addTrack(track, listOf("s0"))
+                      }
+                  }
+                  button("Mute") { b -> audioTrack?.let { it.setEnabled(!it.enabled()); b.text = if (it.enabled()) "Mute" else "Unmute" } }
+                  button("Speaker") { audio.isSpeakerphoneOn = !audio.isSpeakerphoneOn }
+                  if (video) button("Flip") { capturer?.switchCamera(null) }
+
+                  if (incoming) conn.setRemoteDescription(sdp { conn.createAnswer(sdp { setLocal(it) }, MediaConstraints()) }, parse(offer))
+                  else conn.createOffer(sdp { setLocal(it) }, MediaConstraints())
+              }
+
+              private fun sdp(done: (SessionDescription?) -> Unit = {}) = object : SdpObserver {
+                  override fun onCreateSuccess(d: SessionDescription?) { runOnUiThread { if (!ended) done(d) } }
+                  override fun onSetSuccess() { runOnUiThread { if (!ended) done(null) } }
+                  override fun onCreateFailure(e: String?) { runOnUiThread { finishCall(e) } }
+                  override fun onSetFailure(e: String?) { runOnUiThread { finishCall(e) } }
+              }
+
+              private fun parse(json: String): SessionDescription {
+                  val o = JSONObject(json)
+                  return SessionDescription(SessionDescription.Type.fromCanonicalForm(o.getString("type")), o.getString("sdp"))
+              }
+
+              // wait up to 3s for network candidates, then send one complete SDP (like the web app)
+              private fun setLocal(d: SessionDescription?) {
+                  val conn = pc ?: return
+                  conn.setLocalDescription(sdp {
+                      var tries = 0
+                      fun wait() {
+                          if (ended) return
+                          if (conn.iceGatheringState() != PeerConnection.IceGatheringState.COMPLETE && tries++ < 30) {
+                              main.postDelayed({ wait() }, 100)
+                              return
+                          }
+                          val l = conn.localDescription
+                          publish(JSONObject().put("type", l.type.canonicalForm()).put("sdp", l.description).toString())
+                      }
+                      wait()
+                  }, d)
+              }
+
+              private fun publish(json: String) {
+                  if (sent) return
+                  sent = true
+                  if (incoming) doc().update("answer", json).addOnFailureListener { finishCall("Call ended") }
+                  else {
+                      val ref = doc()
+                      ref.set(mapOf("from" to auth.uid, "video" to video, "offer" to json, "at" to FieldValue.serverTimestamp()))
+                          .addOnSuccessListener {
+                              if (ended) { ref.delete(); return@addOnSuccessListener }
+                              owned = true
+                              watch()
+                              notifyCall()
+                          }.addOnFailureListener { finishCall("User is busy or unavailable") }
+                  }
+              }
+
+              private fun watch() {
+                  var answered = false
+                  reg = doc().addSnapshotListener { d, _ ->
+                      if (d == null || ended) return@addSnapshotListener
+                      if (!d.exists()) {
+                          if (!d.metadata.isFromCache) { owned = false; finishCall("Call ended") }
+                          return@addSnapshotListener
+                      }
+                      val answer = d.getString("answer")
+                      if (!incoming && !answered && answer != null) {
+                          answered = true
+                          pc?.setRemoteDescription(sdp(), parse(answer))
+                      }
+                  }
+              }
+
+              private fun notifyCall() {
+                  auth.currentUser?.getIdToken(false)?.addOnSuccessListener { t ->
+                      Thread {
+                          try {
+                              val c = URL("https://zappio-push.vercel.app/api/notify").openConnection() as HttpURLConnection
+                              c.requestMethod = "POST"
+                              c.doOutput = true
+                              c.setRequestProperty("Content-Type", "application/json")
+                              c.setRequestProperty("Authorization", "Bearer ${t.token}")
+                              c.outputStream.use { it.write("{\"call\":\"$peer\"}".toByteArray()) }
+                              c.responseCode
+                          } catch (e: Exception) { }
+                      }.start()
+                  }
+              }
+
+              private fun finishCall(message: String?) {
+                  if (ended) return
+                  ended = true
+                  if (message != null) Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                  reg?.remove()
+                  if (owned) doc().delete()
+                  finish()
+              }
+
+              override fun onDestroy() {
+                  if (peer.isEmpty()) return super.onDestroy()
+                  finishCall(null)
+                  stopService(Intent(this, CallService::class.java))
+                  active = false
+                  main.removeCallbacksAndMessages(null)
+                  ring?.stop()
+                  try { capturer?.stopCapture() } catch (e: Exception) { }
+                  capturer?.dispose()
+                  pc?.dispose()
+                  helper?.dispose()
+                  if (::remote.isInitialized) { remote.release(); local.release() }
+                  factory?.dispose()
+                  (getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode = AudioManager.MODE_NORMAL
+                  super.onDestroy()
+              }
+          }
+          EOF
+          cat > app/src/main/java/com/zappio/app/MainActivity.kt <<'EOF'
+          package com.zappio.app
+
+          import android.content.Intent
+          import android.os.Build
+          import android.os.Bundle
+          import android.widget.Toast
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.BackHandler
+          import androidx.activity.compose.setContent
+          import androidx.activity.compose.rememberLauncherForActivityResult
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.compose.foundation.Image
+          import androidx.compose.ui.graphics.asImageBitmap
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.text.input.PasswordVisualTransformation
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import com.google.firebase.auth.FirebaseAuth
+          import com.google.firebase.firestore.*
+          import com.google.firebase.messaging.FirebaseMessaging
+          import java.net.HttpURLConnection
+          import java.net.URL
+
+          data class Msg(val id: String, val from: String, val to: String, val text: String, val st: Long, val at: Long,
+              val img: String, val aud: String, val dur: Long, val once: Boolean,
+              val g: Boolean, val n: String)
+
+          data class Group(val name: String, val type: String, val owner: String, val members: List<String>, val admins: List<String>)
+
+          val auth get() = FirebaseAuth.getInstance()
+          val db get() = FirebaseFirestore.getInstance()
+          val green = Color(0xFF1DFF6A)
+
+          class MainActivity : ComponentActivity() {
+              companion object { var visible = false }
+              override fun onResume() { super.onResume(); visible = true }
+              override fun onPause() { visible = false; super.onPause() }
+              override fun onCreate(s: Bundle?) {
+                  super.onCreate(s)
+                  if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+                  setContent {
+                      MaterialTheme(colorScheme = darkColorScheme(primary = green, onPrimary = Color.Black, background = Color.Black)) {
+                          Surface(Modifier.fillMaxSize(), color = Color.Black) {
+                              var me by remember { mutableStateOf(auth.uid) }
+                              DisposableEffect(Unit) {
+                                  val l = FirebaseAuth.AuthStateListener { me = it.uid }
+                                  auth.addAuthStateListener(l)
+                                  onDispose { auth.removeAuthStateListener(l) }
+                              }
+                              val id = me
+                              if (id == null) Login() else key(id) { Home(id) }
+                          }
+                      }
+                  }
+              }
+
+              fun toast(t: String?) = Toast.makeText(this, t ?: "Error", Toast.LENGTH_LONG).show()
+
+              @Composable
+              fun Login() {
+                  var user by remember { mutableStateOf("") }
+                  var pass by remember { mutableStateOf("") }
+                  // same phone number format as the web app
+                  fun mail(): String {
+                      val v = user.trim()
+                      if (v.contains("@")) return v
+                      return v.filter { it.isDigit() }.removePrefix("00").replace(Regex("^0(?=3)"), "92") + "@phone.zappio.app"
+                  }
+                  fun go(create: Boolean) {
+                      if (user.isBlank() || pass.length < 6) return toast("Enter number/email and a 6+ password")
+                      val task = if (create) auth.createUserWithEmailAndPassword(mail(), pass)
+                      else auth.signInWithEmailAndPassword(mail(), pass)
+                      task.addOnFailureListener { toast(it.message) }
+                  }
+                  Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                      Text("Zappio", color = green, fontSize = 36.sp)
+                      OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Phone number or email") }, singleLine = true)
+                      OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true,
+                          visualTransformation = PasswordVisualTransformation())
+                      Button({ go(false) }, Modifier.fillMaxWidth()) { Text("Log in") }
+                      TextButton({ go(true) }) { Text("Create account") }
+                  }
+              }
+
+              @Composable
+              fun Home(me: String) {
+                  var msgs by remember { mutableStateOf(listOf<Msg>()) }
+                  var contacts by remember { mutableStateOf(listOf<String>()) }
+                  var myName by remember { mutableStateOf<String?>(null) }
+                  var myCode by remember { mutableStateOf("") }
+                  var noReceipt by remember { mutableStateOf(false) }
+                  val names = remember { mutableStateMapOf<String, String>() }
+                  var chat by remember { mutableStateOf<String?>(null) }
+                  var groups by remember { mutableStateOf(mapOf<String, Group>()) }
+                  var input by remember { mutableStateOf("") }
+
+                  DisposableEffect(me) {
+                      val a = db.document("users/$me").addSnapshotListener { d, e ->
+                          if (d == null || e != null) return@addSnapshotListener
+                          myName = d.getString("name") ?: ""
+                          myCode = d.getString("code") ?: ""
+                          noReceipt = d.getBoolean("noReceipt") ?: false
+                          contacts = (d.get("contacts") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                      }
+                      val b = db.collection("messages").whereArrayContains("p", me).addSnapshotListener { q, e ->
+                          if (e != null) toast(e.message)
+                          msgs = q?.documents?.map {
+                              val text = it.getString("text").orEmpty().ifEmpty {
+                                  when {
+                                      it.getBoolean("once") == true -> "View once message"
+                                      !it.getString("aud").isNullOrEmpty() -> "Voice note"
+                                      !it.getString("img").isNullOrEmpty() -> "Photo"
+                                      else -> "Media (not supported yet)"
+                                  }
+                              }
+                              val at = it.getTimestamp("at", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                              Msg(it.id, it.getString("from").orEmpty(), it.getString("to").orEmpty(), text,
+                                  it.getLong("st") ?: 0, at?.toDate()?.time ?: 0,
+                                  it.getString("img").orEmpty(), it.getString("aud").orEmpty(),
+                                  it.getLong("dur") ?: 0, it.getBoolean("once") == true,
+                                  it.getBoolean("g") == true, it.getString("n").orEmpty())
+                          }?.sortedBy { it.at } ?: emptyList()
+                      }
+                      val c = db.collection("groups").whereArrayContains("members", me).addSnapshotListener { q, _ ->
+                          fun list(v: Any?) = (v as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                          groups = q?.documents?.associate {
+                              it.id to Group(it.getString("name") ?: "Group", it.getString("type") ?: "group",
+                                  it.getString("owner").orEmpty(), list(it.get("members")), list(it.get("admins")))
+                          } ?: emptyMap()
+                      }
+                      val k = db.document("calls/$me").addSnapshotListener { d, _ ->
+                          val offer = d?.getString("offer") ?: return@addSnapshotListener
+                          val from = d.getString("from") ?: return@addSnapshotListener
+                          val at = d.getTimestamp("at")?.toDate()?.time ?: return@addSnapshotListener
+                          if (d.metadata.isFromCache || d.getString("answer") != null || CallActivity.active ||
+                              System.currentTimeMillis() - at > 60000) return@addSnapshotListener
+                          CallActivity.active = true
+                          db.document("pub/$from").get().addOnCompleteListener {
+                              val name = if (it.isSuccessful) it.result.getString("name") else null
+                              startActivity(Intent(this@MainActivity, CallActivity::class.java).putExtra("peer", from)
+                                  .putExtra("offer", offer).putExtra("video", d.getBoolean("video") == true)
+                                  .putExtra("name", name ?: "Zappio user"))
+                          }
+                      }
+                      FirebaseMessaging.getInstance().token.addOnSuccessListener { db.document("tokens/$me").set(mapOf("t" to it)) }
+                      onDispose { a.remove(); b.remove(); c.remove(); k.remove() }
+                  }
+
+                  fun other(m: Msg) = if (m.g || m.from == me) m.to else m.from
+                  fun title(id: String) = groups[id]?.name ?: names[id] ?: "..."
+                  val people = (msgs.filter { !it.g || it.to in groups }.map { other(it) } + contacts + groups.keys).distinct()
+                      .sortedByDescending { p -> msgs.lastOrNull { other(it) == p }?.at ?: 0L }
+                  LaunchedEffect(people) {
+                      people.filter { it !in names && it !in groups }.forEach { p ->
+                          db.document("pub/$p").get().addOnSuccessListener { names[p] = it.getString("name") ?: "User" }
+                      }
+                  }
+
+                  if (myName == "") {
+                      Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.Center) {
+                          OutlinedTextField(input, { input = it.take(30) }, Modifier.fillMaxWidth(), label = { Text("Your name") })
+                          Button({
+                              val n = mapOf("name" to input.trim())
+                              if (input.isNotBlank()) {
+                                  db.document("users/$me").set(n, SetOptions.merge())
+                                  db.document("pub/$me").set(n, SetOptions.merge())
+                                  input = ""
+                              }
+                          }) { Text("Save") }
+                      }
+                      return
+                  }
+
+                  val open = chat
+                  if (open == null) {
+                      var code by remember { mutableStateOf("") }
+                      Column(Modifier.fillMaxSize().padding(12.dp)) {
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                              Text("Zappio", Modifier.weight(1f), color = green, fontSize = 28.sp)
+                              TextButton({
+                                  db.document("tokens/$me").delete().addOnCompleteListener { auth.signOut() }
+                              }) { Text("Log out") }
+                          }
+                          if (myCode.isNotEmpty()) Text("Your code: $myCode", color = Color.Gray)
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                              OutlinedTextField(code, { code = it }, Modifier.weight(1f), label = { Text("Add by user code") }, singleLine = true)
+                              TextButton({
+                                  val c = code.trim().uppercase()
+                                  if (c.isNotEmpty() && !c.contains("/")) db.document("codes/$c").get().addOnSuccessListener {
+                                      val uid = it.getString("uid")
+                                      if (uid == null || uid == me) toast("Code not found") else {
+                                          db.document("users/$me").update("contacts", FieldValue.arrayUnion(uid))
+                                          code = ""
+                                          chat = uid
+                                      }
+                                  }.addOnFailureListener { toast(it.message) }
+                              }) { Text("Add") }
+                          }
+                          var creating by remember { mutableStateOf(false) }
+                          TextButton({ creating = true }) { Text("New group") }
+                                    if (Build.VERSION.SDK_INT >= 34 && !getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent())
+                                        TextButton({
+                                            startActivity(Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", android.net.Uri.parse("package:$packageName")))
+                                        }) { Text("Allow full-screen calls") }
+                          if (creating) {
+                              var name by remember { mutableStateOf("") }
+                              var picked by remember { mutableStateOf(setOf<String>()) }
+                              AlertDialog(
+                                  onDismissRequest = { creating = false },
+                                  title = { Text("New group") },
+                                  text = {
+                                      Column {
+                                          OutlinedTextField(name, { name = it.take(30) }, label = { Text("Group name") }, singleLine = true)
+                                          LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                                              items(people.filter { it !in groups }) { p ->
+                                                  Row(Modifier.fillMaxWidth().clickable { picked = if (p in picked) picked - p else picked + p },
+                                                      verticalAlignment = Alignment.CenterVertically) {
+                                                      Checkbox(p in picked, null)
+                                                      Text(title(p), Modifier.padding(12.dp))
+                                                  }
+                                              }
+                                          }
+                                      }
+                                  },
+                                  confirmButton = {
+                                      TextButton({
+                                          if (name.isNotBlank() && picked.isNotEmpty()) {
+                                              db.collection("groups").add(mapOf("name" to name.trim(), "type" to "group",
+                                                  "owner" to me, "members" to listOf(me) + picked))
+                                                  .addOnFailureListener { toast(it.message) }
+                                              creating = false
+                                          } else toast("Enter a name and pick members")
+                                      }) { Text("Create") }
+                                  },
+                                  dismissButton = { TextButton({ creating = false }) { Text("Cancel") } })
+                          }
+                          LazyColumn {
+                              items(people) { p ->
+                                  val last = msgs.lastOrNull { other(it) == p }
+                                  val unread = msgs.count { it.from == p && it.st == 0L }
+                                  Column(Modifier.fillMaxWidth().clickable { chat = p }.padding(vertical = 12.dp)) {
+                                      Text(title(p) + if (unread > 0) "  ($unread)" else "", fontSize = 18.sp)
+                                      Text(last?.text.orEmpty(), color = Color.Gray, maxLines = 1)
+                                  }
+                                  HorizontalDivider(color = Color(0xFF163022))
+                              }
+                          }
+                      }
+                  } else {
+                      BackHandler { chat = null; input = "" }
+                      val thread = msgs.filter { other(it) == open }
+                      LaunchedEffect(thread) {
+                          if (visible) thread.filter { it.to == me && it.st < if (noReceipt) 1 else 2 }.forEach {
+                              db.document("messages/${it.id}").update("st", if (noReceipt) 1 else 2)
+                          }
+                      }
+                      val group = groups[open]
+                      val canPost = group == null || group.type != "community" || group.owner == me || me in group.admins
+                      fun send(extra: Map<String, Any>) {
+                          val to = if (group == null) mapOf("p" to listOf(me, open)) else mapOf("p" to group.members, "g" to true, "n" to myName.orEmpty())
+                          val ref = db.collection("messages").document()
+                          ref.set(mapOf("from" to me, "to" to open, "text" to "",
+                              "img" to "", "st" to 0, "at" to FieldValue.serverTimestamp()) + to + extra)
+                              .addOnSuccessListener { notifyServer(ref.id) }
+                              .addOnFailureListener { toast("Message not sent") }
+                      }
+                      val voice = remember(open) { Voice(this@MainActivity) }
+                      var recording by remember(open) { mutableStateOf(false) }
+                      DisposableEffect(voice) { onDispose { voice.release() } }
+                      val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                          if (uri != null) Thread {
+                              val data = photoData(uri)
+                              runOnUiThread { if (data == null) toast("Photo could not be sent") else send(mapOf("img" to data)) }
+                          }.start()
+                      }
+                      val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+                          if (ok) recording = voice.record() else toast("Microphone permission needed")
+                      }
+                      Column(Modifier.fillMaxSize().padding(8.dp)) {
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                              TextButton({ chat = null; input = "" }) { Text("Back") }
+                              Text(title(open), Modifier.weight(1f), fontSize = 20.sp, maxLines = 1)
+                              if (open !in groups) listOf("Call" to false, "Video" to true).forEach { (label, video) ->
+                                  TextButton({
+                                      startActivity(Intent(this@MainActivity, CallActivity::class.java).putExtra("peer", open)
+                                          .putExtra("video", video).putExtra("name", title(open)))
+                                  }) { Text(label) }
+                              }
+                          }
+                          LazyColumn(Modifier.weight(1f), reverseLayout = true) {
+                              items(thread.asReversed(), key = { it.id }) { m ->
+                                  val mine = m.from == me
+                                  Box(Modifier.fillMaxWidth().padding(vertical = 3.dp), if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+                                      Column(Modifier.widthIn(max = 280.dp)
+                                          .background(Color(if (mine) 0xFF005C4B else 0xFF202C33), RoundedCornerShape(12.dp)).padding(10.dp)) {
+                                          if (m.g && !mine) Text(m.n, color = green, fontSize = 12.sp)
+                                          val pic = remember(m.id, m.img) { if (m.once || m.img.isEmpty()) null else bitmap(m.img) }
+                                          if (pic != null) Image(pic.asImageBitmap(), "Photo", Modifier.fillMaxWidth())
+                                          if (m.aud.isNotEmpty() && !m.once) TextButton({ voice.play(m.id, m.aud) }) { Text("Play voice (${m.dur}s)") }
+                                          else if (pic == null || m.text != "Photo") Text(m.text, color = Color.White)
+                                          if (mine) Text(if (m.st >= 2) "Read" else "Sent", fontSize = 11.sp, color = Color.LightGray)
+                                      }
+                                  }
+                              }
+                          }
+                          if (!canPost) Text("Only admins can post", color = Color.Gray)
+                          else {
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                              TextButton({ gallery.launch("image/*") }) { Text("Photo") }
+                              TextButton({
+                                  if (recording) {
+                                      recording = false
+                                      voice.stop()?.let { send(mapOf("aud" to it.first, "dur" to it.second, "wave" to List(32) { 40 })) }
+                                  } else mic.launch("android.permission.RECORD_AUDIO")
+                              }) { Text(if (recording) "Stop & send" else "Voice") }
+                              if (recording) TextButton({ voice.stop(); recording = false }) { Text("Cancel") }
+                          }
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                              OutlinedTextField(input, { input = it }, Modifier.weight(1f), placeholder = { Text("Message") }, maxLines = 4)
+                              TextButton({
+                                  val text = input.trim()
+                                  if (text.isNotEmpty()) {
+                                      input = ""
+                                      send(mapOf("text" to text))
+                                  }
+                              }) { Text("Send") }
+                          }
+                          }
+                      }
+                  }
+              }
+
+              fun notifyServer(id: String) {
+                  auth.currentUser?.getIdToken(false)?.addOnSuccessListener { t ->
+                      Thread {
+                          try {
+                              val c = URL("https://zappio-push.vercel.app/api/notify").openConnection() as HttpURLConnection
+                              c.requestMethod = "POST"
+                              c.doOutput = true
+                              c.setRequestProperty("Content-Type", "application/json")
+                              c.setRequestProperty("Authorization", "Bearer ${t.token}")
+                              c.outputStream.use { it.write("{\"msg\":\"$id\"}".toByteArray()) }
+                              c.responseCode
+                              c.disconnect()
+                          } catch (e: Exception) { }
+                      }.start()
+                  }
+              }
+          }
+          EOF
+
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: echo "$KS_B64" | base64 -d > native/zappio.p12
+
+      - name: Build APK
+        env:
+          KS_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: cd native && gradle assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zappio-Native-APK
+          path: native/app/build/outputs/apk/release/app-release.apk
+
+      # Pre-release: the old app's "releases/latest" update check ignores it
+      - name: Direct APK link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp native/app/build/outputs/apk/release/app-release.apk Zappio-Native.apk
+          gh release create "native-test-$GITHUB_RUN_NUMBER" Zappio-Native.apk --title "Native test $GITHUB_RUN_NUMBER" --notes "Test build" --prerelease --latest=false
