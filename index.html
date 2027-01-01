@@ -352,7 +352,7 @@ return sep+`<div class="m ${own?'me':''} ${tail?'tail':''}" data-m="${m.id}">${m
 box.scrollTop=box.scrollHeight;paint();mark()}
 
 function mark(){msgs.forEach(m=>{if(m.g&&(m.from===me||(open===m.to&&!document.hidden)))m.read=true;if(m.to!==me)return;const see=open===m.from&&!document.hidden;if(see)m.read=true;
-const st=see&&!my.noReceipt?2:1;if(m.st<st)db.collection('messages').doc(m.id).update({st}).catch(()=>{})});
+const st=see?(my.noReceipt?3:2):1;if(m.st<st)db.collection('messages').doc(m.id).update({st}).catch(()=>{})});
 try{const r=new Set(JSON.parse(localStorage['read'+me]||'[]'));msgs.forEach(m=>{if(m.read)r.add(m.id);else if(r.has(m.id))m.read=true});localStorage['read'+me]=JSON.stringify([...r])}catch(e){}}
 
 const ITEMS=[['account','key','Account','Security, email, password'],['privacy','lock','Privacy','Last seen, read receipts, blocked users'],['location','pin','Live location','Coming soon'],['lists','list','Lists','Coming soon'],['chats','chat','Chats','Chat history, backup'],['appearance','art','Appearance','App theme'],['broadcasts','cast','Broadcasts','Send one message to many people'],['events','cal','Events','Coming soon'],['notifications','bell','Notifications','Message alerts'],['storage','data','Storage and data','Messages and photos'],['help','help','Help','How Zappio works'],['invite','user','Invite a friend','Share the app link']];
@@ -464,7 +464,7 @@ else if(tries<10)setTimeout(()=>pushInit(tries+1),2000)}
 function start(){let first=true;watch(me);pushInit();
 unsub=[db.collection('messages').where('p','array-contains',me).onSnapshot({includeMetadataChanges:true},q=>{
 const read=new Set(msgs.filter(m=>m.read).map(m=>m.id));
-msgs=q.docs.map(d=>{const x=d.data();return{...x,id:d.id,time:ms(x.at),pending:d.metadata.hasPendingWrites,read:read.has(d.id)||x.st===2}}).filter(m=>!delIds().includes(m.id)).sort((a,b)=>a.time-b.time);
+msgs=q.docs.map(d=>{const x=d.data();return{...x,id:d.id,time:ms(x.at),pending:d.metadata.hasPendingWrites,read:read.has(d.id)||x.st>=2}}).filter(m=>!delIds().includes(m.id)).sort((a,b)=>a.time-b.time);
 if(!first&&window.Notification&&Notification.permission==='granted'&&document.hidden&&msgs.some(m=>m.to===me&&m.st===0))try{new Notification('Zappio: new message')}catch(e){}
 msgs.forEach(m=>{if(m.from===me&&!m.pending&&Date.now()-m.time<60000&&!notified.has(m.id)){notified.add(m.id);notify({msg:m.id})}});
 if(!first&&!document.hidden&&!ringing&&q.docChanges().some(c=>{const x=c.doc.data();return c.type==='added'&&x.from!==me&&x.st===0}))toneGet('msg').then(b=>play(b,false));
@@ -942,7 +942,7 @@ const btn=(k,i,t)=>`<button data-k="${k}" aria-label="${t}">${ic(i)}</button>`;
 const d=pop(`<div class="tb"><button data-k="x" aria-label="Back">${ic('back')}</button><b>1</b>${m.del?'':btn('reply','rpl','Reply')+btn('star','star',starred?'Unstar':'Star')}${btn('del','bin','Delete')}${plain?btn('fwd','fwd','Forward'):''}${btn('more','dots','More options')}</div>${m.del?'':`<div class="pill2">${eb(EMO)}<button class="plus">+</button></div>`}`,
 {x:off,e:b=>{off();react(m,b.textContent)},reply:()=>{off();replyTo(m)},fwd:()=>{off();forward(m)},del:()=>{off();remove(m)},
 star:()=>{off();localStorage['z_star_'+me]=JSON.stringify(starred?stars().filter(i=>i!==m.id):[...stars(),m.id]);thread()},
-more:()=>{off();pop(sheetBtns([...(plain&&m.text&&!m.vid?[['copy','Copy']]:[]),['info','Info'],['x','Cancel']]),{copy:()=>navigator.clipboard.writeText(m.text).then(()=>alert('Copied')),info:()=>alert(sname(m)+' - '+stamp(m)+(m.from===me?' - '+['Sent','Delivered','Seen'][m.st||0]:''))})}});
+more:()=>{off();pop(sheetBtns([...(plain&&m.text&&!m.vid?[['copy','Copy']]:[]),['info','Info'],['x','Cancel']]),{copy:()=>navigator.clipboard.writeText(m.text).then(()=>alert('Copied')),info:()=>alert(sname(m)+' - '+stamp(m)+(m.from===me?' - '+['Sent','Delivered','Seen','Delivered'][m.st||0]:''))})}});
 d.classList.add('sel');const p=d.querySelector('.pill2');if(!p)return;const r=el.getBoundingClientRect();p.style.top=Math.max(70,r.top-62)+'px';
 p.querySelector('.plus').onclick=e=>{e.stopPropagation();p.classList.add('all');p.innerHTML=eb([...EMO,...MORE]);p.style.top=Math.max(70,Math.min(r.top-62,innerHeight-300))+'px'}}
 function saveMedia(m){if(m.vid){location.href=m.vid.replace('/upload/','/upload/fl_attachment/');return}
