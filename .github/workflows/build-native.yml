@@ -608,6 +608,14 @@ jobs:
           import android.graphics.Bitmap
           import android.graphics.Canvas
           import android.graphics.Paint
+          import android.graphics.Typeface
+          import androidx.compose.foundation.text.BasicTextField
+          import androidx.compose.ui.focus.FocusRequester
+          import androidx.compose.ui.focus.focusRequester
+          import androidx.compose.ui.graphics.SolidColor
+          import androidx.compose.ui.text.TextStyle
+          import androidx.compose.ui.text.font.FontFamily
+          import androidx.compose.ui.text.style.TextAlign
           import android.text.Layout
           import android.text.StaticLayout
           import android.text.TextPaint
@@ -637,11 +645,11 @@ jobs:
           data class Story(val id: String, val at: Long, val src: String, val kind: String, val media: String)
 
           // text status is saved as a picture, like the web app
-          fun textImage(text: String): String {
+          fun textImage(text: String, color: Int, font: Typeface): String {
               val b = Bitmap.createBitmap(600, 900, Bitmap.Config.ARGB_8888)
               val c = Canvas(b)
-              c.drawColor(0xFF078A39.toInt())
-              val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = -1; textSize = 40f }
+              c.drawColor(color)
+              val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { this.color = -1; textSize = 40f; typeface = font }
               val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, 520)
                   .setAlignment(Layout.Alignment.ALIGN_CENTER).build()
               c.translate(40f, maxOf(20f, (900 - layout.height) / 2f))
@@ -649,6 +657,46 @@ jobs:
               val out = ByteArrayOutputStream()
               b.compress(Bitmap.CompressFormat.JPEG, 80, out)
               return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+          }
+
+          @Composable
+          fun TextStatus(close: () -> Unit, post: (String) -> Unit) {
+              val colors = listOf(0xFF078A39, 0xFF1D4ED8, 0xFF7C3AED, 0xFFBE123C, 0xFFC2410C, 0xFF111827, 0xFF0F766E)
+              val fonts = listOf("sans-serif", "serif", "monospace", "cursive", "casual")
+              var color by remember { mutableStateOf(0) }
+              var font by remember { mutableStateOf(0) }
+              var bold by remember { mutableStateOf(true) }
+              var text by remember { mutableStateOf("") }
+              val face = remember(font, bold) { Typeface.create(fonts[font], if (bold) Typeface.BOLD else Typeface.NORMAL) }
+              val focus = remember { FocusRequester() }
+
+              @Composable
+              fun pill(label: String, onClick: () -> Unit) {
+                  Button(onClick, colors = ButtonDefaults.buttonColors(containerColor = C(0x55000000), contentColor = C.White)) {
+                      Text(label, fontWeight = FontWeight.Bold)
+                  }
+              }
+
+              Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+                  LaunchedEffect(Unit) { focus.requestFocus() }
+                  Column(Modifier.fillMaxSize().background(C(colors[color])).padding(16.dp)) {
+                      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                          pill("\u2715", close)
+                          Spacer(Modifier.weight(1f))
+                          pill("\uD83C\uDFA8") { color = (color + 1) % colors.size }
+                          pill("Font") { font = (font + 1) % fonts.size }
+                          pill("B") { bold = !bold }
+                      }
+                      Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+                          if (text.isEmpty()) Text("Type a status", color = C(0x99FFFFFF), fontSize = 30.sp)
+                          BasicTextField(text, { text = it.take(200) }, Modifier.fillMaxWidth().focusRequester(focus),
+                              textStyle = TextStyle(color = C.White, fontSize = 30.sp, textAlign = TextAlign.Center, fontFamily = FontFamily(face)),
+                              cursorBrush = SolidColor(C.White))
+                      }
+                      Button({ if (text.isNotBlank()) post(textImage(text.trim(), colors[color].toInt(), face)) }, Modifier.fillMaxWidth(),
+                          colors = ButtonDefaults.buttonColors(containerColor = C(0x55000000), contentColor = C.White)) { Text("Post \u27A4") }
+                  }
+              }
           }
 
           @Composable
@@ -745,15 +793,7 @@ jobs:
                   }
               }
 
-              if (writing) {
-                  var text by remember { mutableStateOf("") }
-                  AlertDialog(onDismissRequest = { writing = false }, title = { Text("Text status") },
-                      text = { OutlinedTextField(text, { text = it.take(200) }) },
-                      confirmButton = { TextButton({
-                          if (text.isNotBlank()) { post(mapOf("src" to textImage(text.trim()))); writing = false }
-                      }) { Text("Post") } },
-                      dismissButton = { TextButton({ writing = false }) { Text("Cancel") } })
-              }
+              if (writing) TextStatus({ writing = false }) { post(mapOf("src" to it)); writing = false }
 
               val id = viewing
               val story = id?.let { stories[it]?.getOrNull(index) }
@@ -792,6 +832,7 @@ jobs:
           import androidx.compose.ui.window.DialogProperties
           import androidx.compose.ui.text.style.TextAlign
           import com.google.firebase.firestore.SetOptions
+          import com.google.firebase.firestore.FieldValue
 
           @Composable
           fun MainActivity.SettingsScreen(me: String, code: String, noReceipt: Boolean, people: List<String>, msgs: List<Msg>,
@@ -802,6 +843,9 @@ jobs:
               var editing by remember { mutableStateOf<String?>(null) }
               var broadcast by remember { mutableStateOf<String?>(null) }
               var look by remember { mutableStateOf(false) }
+              var my by remember { mutableStateOf(mapOf<String, Any>()) }
+              var stack by remember { mutableStateOf(listOf<String>()) }
+              val extraNames = remember { mutableStateMapOf<String, String>() }
               val locate = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
                   val lm = getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
                   val found = if (!ok) null else try {
@@ -821,6 +865,7 @@ jobs:
 
               DisposableEffect(me) {
                   val reg = db.document("users/$me").addSnapshotListener { d, _ ->
+                      my = d?.data ?: emptyMap()
                       name = d?.getString("name").orEmpty()
                       about = d?.getString("about").orEmpty()
                       photo = d?.getString("dp").orEmpty()
@@ -842,6 +887,41 @@ jobs:
                   }.start()
               }
 
+              fun put(field: String, value: Any) {
+                  db.document("users/$me").set(mapOf(field to value), SetOptions.merge()).addOnFailureListener { toast(it.message) }
+              }
+              fun ids(field: String) = (my[field] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+              fun nameOf(id: String) = extraNames[id] ?: titleOf(id)
+              LaunchedEffect(ids("blocked")) {
+                  ids("blocked").forEach { p ->
+                      db.document("pub/$p").get().addOnSuccessListener { extraNames[p] = it.getString("name") ?: "User" }
+                  }
+              }
+
+              val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+                  if (uri != null) try {
+                      val time = java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.US)
+                      val text = msgs.joinToString("\n") {
+                          time.format(it.at) + " | " + (if (it.from == me) name else if (it.g) it.n else titleOf(it.from)) + ": " + it.text
+                      }
+                      contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+                      toast("Chats saved")
+                  } catch (e: Exception) { toast("Could not save the file") }
+              }
+
+              @Composable
+              fun toggle(title: String, on: Boolean, change: (Boolean) -> Unit) {
+                  Row(Modifier.fillMaxWidth().padding(22.dp, 8.dp).background(soft, RoundedCornerShape(20.dp))
+                      .clickable { change(!on) }.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                      Text(title, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color.Black)
+                      Switch(on, change)
+                  }
+              }
+
+              fun invite() = startActivity(android.content.Intent.createChooser(
+                  android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                      .putExtra(android.content.Intent.EXTRA_TEXT, "https://earnpeak1.github.io/Zappio/"), "Invite a friend"))
+
               @Composable
               fun card(title: String, sub: String, icon: String, onClick: () -> Unit) {
                   Row(Modifier.fillMaxWidth().padding(22.dp, 8.dp).background(soft, RoundedCornerShape(20.dp))
@@ -851,7 +931,7 @@ jobs:
                       }
                       Column(Modifier.padding(start = 20.dp)) {
                           Text(title, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color.Black)
-                          Text(sub, fontSize = 13.sp, color = Color.Gray)
+                          if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, color = Color.Gray)
                       }
                   }
               }
@@ -859,11 +939,128 @@ jobs:
               @Composable
               fun heading(text: String) = Text(text, Modifier.padding(28.dp, 16.dp, 16.dp, 6.dp), color = green,
                   fontWeight = FontWeight.Bold, letterSpacing = 2.sp, fontSize = 13.sp)
-              fun soon() = toast("This feature is not built yet")
 
-              Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+              Dialog({ if (stack.isEmpty()) close() else stack = stack.dropLast(1) }, DialogProperties(usePlatformDefaultWidth = false)) {
                   Surface(Modifier.fillMaxSize(), color = Color.White) {
-                      Column(Modifier.verticalScroll(rememberScrollState())) {
+                      val top = stack.lastOrNull()
+                      if (top != null) key(top) {
+                          Column(Modifier.verticalScroll(rememberScrollState())) {
+                              val heads = mapOf("account" to "Account", "privacy" to "Privacy", "chats" to "Chats",
+                                  "storage" to "Storage and data", "help" to "Help", "lists" to "Lists")
+                              Row(verticalAlignment = Alignment.CenterVertically) {
+                                  TextButton({ stack = stack.dropLast(1) }) { Text("\u2190", fontSize = 26.sp, color = Color.Black) }
+                                  Text(heads[top] ?: nameOf(top.removePrefix("who:")), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                              }
+                              HorizontalDivider()
+                              val lock = "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"
+                              val person = "M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0"
+                              val list = "M4 4h16v16H4zM9 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0M8 20a4 4 0 0 1 8 0"
+                              val file = "M12 3a9 9 0 1 0 9 9M12 3v9"
+                              @Composable
+                              fun plain(text: String) = Text(text, Modifier.padding(24.dp, 10.dp), color = Color.Black, fontSize = 15.sp)
+
+                              when (top) {
+                                  "account" -> {
+                                      val mail = auth.currentUser?.email.orEmpty()
+                                      val phone = mail.endsWith("@phone.zappio.app")
+                                      plain(if (phone) "+" + mail.substringBefore("@") else mail)
+                                      if (!phone) {
+                                          card("Change password", "", lock) { editing = "password" }
+                                          card("Verify email", "", person) {
+                                              auth.currentUser?.sendEmailVerification()?.addOnSuccessListener { toast("Email sent") }
+                                          }
+                                      }
+                                      card("Log out", "", "M9 21H4V3h5M16 17l5-5-5-5M21 12H9") {
+                                          db.document("tokens/$me").delete().addOnCompleteListener { auth.signOut() }
+                                      }
+                                      card("Edit profile", "Name, photo, about", person) { stack = emptyList() }
+                                      card("Privacy", "Choose who sees what", lock) { stack = stack + "privacy" }
+                                  }
+                                  "privacy" -> {
+                                      toggle("Hide online and last seen", my["hide"] == true) { put("hide", it) }
+                                      toggle("Turn off read receipts", my["noReceipt"] == true) { put("noReceipt", it) }
+                                      heading("BLOCKED USERS")
+                                      if (ids("blocked").isEmpty()) plain("No blocked users")
+                                      ids("blocked").forEach { p ->
+                                          card(nameOf(p), "Tap to unblock", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M6 6l12 12") {
+                                              put("blocked", FieldValue.arrayRemove(p))
+                                          }
+                                      }
+                                      heading("HIDE FROM EVERYONE")
+                                      toggle("Profile photo (DP)", my["dpNone"] == true) { put("dpNone", it) }
+                                      toggle("About line", my["aboutNone"] == true) { put("aboutNone", it) }
+                                      toggle("My code", my["codeNone"] == true) { put("codeNone", it) }
+                                      heading("HIDE FROM A SPECIFIC PERSON")
+                                      if (people.isEmpty()) plain("Add a contact first")
+                                      people.forEach { p ->
+                                          card(nameOf(p), "DP, code, about, last seen, calls", person) { stack = stack + "who:$p" }
+                                      }
+                                  }
+                                  "chats" -> {
+                                      card("Export chat history", "Download your messages as a text file", file) { export.launch("zappio-chats.txt") }
+                                      card("Wallpaper and text size", "Change the chat look", "M12 3a9 9 0 1 0 0 18c2 0 1-3 3-3h3a3 3 0 0 0 3-3c0-7-4-12-9-12z") { look = true }
+                                      card("Lists", "Group your contacts", list) { stack = stack + "lists" }
+                                      card("Broadcast", "Message many people", "M4 4h16v12H9l-5 4zM9 10h0M13 8a3 3 0 0 1 0 4") { broadcast = "" }
+                                  }
+                                  "storage" -> {
+                                      val bytes = msgs.sumOf { (it.img.length + it.aud.length + it.text.length).toLong() }
+                                      plain("${msgs.size} messages")
+                                      plain("${msgs.count { it.img.isNotEmpty() }} photos")
+                                      plain("About ${bytes / 1024} KB of chat data")
+                                      card("Clear call history", "Only on this phone", "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6") {
+                                          getSharedPreferences("calls", 0).edit().remove(me).apply()
+                                          resumes++
+                                          toast("Call history cleared")
+                                      }
+                                      card("Export chats", "Save as a text file", file) { export.launch("zappio-chats.txt") }
+                                  }
+                                  "help" -> {
+                                      plain("One tick: sent. Two ticks: delivered. Blue ticks: seen.")
+                                      plain("Use a person\u2019s code to add them as a contact.")
+                                      plain("The Android app notifies you about calls and messages even when it is closed.")
+                                      card("Privacy help", "Hide your details", lock) { stack = stack + "privacy" }
+                                      card("Invite a friend", "Share the app link", person) { invite() }
+                                  }
+                                  "lists" -> {
+                                      val saved = (my["lists"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
+                                      var listName by remember { mutableStateOf("") }
+                                      var chosen by remember { mutableStateOf(setOf<String>()) }
+                                      saved.forEach { item ->
+                                          val members = (item["ids"] as? List<*>).orEmpty().joinToString { nameOf(it.toString()) }
+                                          card(item["n"].toString(), members + " \u2022 Tap to delete", list) { put("lists", saved - item) }
+                                      }
+                                      heading("NEW LIST")
+                                      OutlinedTextField(listName, { listName = it.take(30) }, Modifier.fillMaxWidth().padding(22.dp, 4.dp),
+                                          label = { Text("List name (Family, Work...)") }, singleLine = true)
+                                      people.forEach { p ->
+                                          Row(Modifier.fillMaxWidth().clickable { chosen = if (p in chosen) chosen - p else chosen + p }
+                                              .padding(22.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                              Checkbox(p in chosen, null)
+                                              Text(nameOf(p), Modifier.padding(12.dp), color = Color.Black)
+                                          }
+                                      }
+                                      Button({
+                                          if (listName.isBlank() || chosen.isEmpty()) toast("Enter a name and choose contacts")
+                                          else {
+                                              put("lists", saved + mapOf("n" to listName.trim(), "ids" to chosen.toList()))
+                                              listName = ""
+                                              chosen = emptySet()
+                                          }
+                                      }, Modifier.fillMaxWidth().padding(22.dp, 10.dp)) { Text("Save list") }
+                                  }
+                                  else -> {
+                                      val p = top.removePrefix("who:")
+                                      listOf("hideDp" to "Hide my photo", "hideCode" to "Hide my code", "hideAbout" to "Hide my about",
+                                          "hideSeen" to "Hide online and last seen", "noCall" to "Block calls from this person").forEach { (field, label) ->
+                                          toggle(label, p in ids(field)) { put(field, if (it) FieldValue.arrayUnion(p) else FieldValue.arrayRemove(p)) }
+                                      }
+                                      toggle("Block this person", p in ids("blocked")) {
+                                          put("blocked", if (it) FieldValue.arrayUnion(p) else FieldValue.arrayRemove(p))
+                                      }
+                                  }
+                              }
+                          }
+                      } else Column(Modifier.verticalScroll(rememberScrollState())) {
                           Row(verticalAlignment = Alignment.CenterVertically) {
                               TextButton(close) { Text("\u2190", fontSize = 26.sp, color = Color.Black) }
                               Text("Settings", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.Black)
@@ -878,20 +1075,11 @@ jobs:
                               }
                           }
                           heading("ACCOUNT")
-                          card("Account", "Security, email, password", "M3 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M11 12h10M18 12v4") { editing = "password" }
-                          card("Privacy", "Read receipts: " + if (noReceipt) "Off" else "On", "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4") {
-                              db.document("users/$me").set(mapOf("noReceipt" to !noReceipt), SetOptions.merge())
-                          }
+                          card("Account", "Number, profile, privacy", "M3 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M11 12h10M18 12v4") { stack = listOf("account") }
+                          card("Privacy", "Last seen, read receipts, blocked users", "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4") { stack = listOf("privacy") }
                           card("Live location", "Send your current location", "M12 22s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12zM12 8v4") { locate.launch("android.permission.ACCESS_COARSE_LOCATION") }
-                          card("Lists", "Group your contacts", "M4 4h16v16H4zM9 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0M8 20a4 4 0 0 1 8 0") { soon() }
                           heading("CHATS AND LOOK")
-                          card("Chats", "Chat history, backup", "M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z") {
-                              val text = msgs.takeLast(500).joinToString("\n") {
-                                  (if (it.from == me) "Me" else titleOf(it.from)) + ": " + it.text
-                              }
-                              startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
-                                  .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), "Save chat history"))
-                          }
+                          card("Chats", "Export, wallpaper, lists, broadcast", "M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z") { stack = listOf("chats") }
                           card("Ringtones", "Call ringtone", "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4") {
                               tonePick.launch(android.content.Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
                                   .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_RINGTONE))
@@ -904,10 +1092,10 @@ jobs:
                               startActivity(android.content.Intent("android.settings.APPLICATION_DETAILS_SETTINGS",
                                   android.net.Uri.parse("package:$packageName")))
                           }
-                          card("Storage and data", "Messages and photos", "M12 3a9 9 0 1 0 9 9M12 3v9") {
-                              val kb = msgs.sumOf { it.img.length + it.aud.length + it.text.length } / 1024
-                              toast("${msgs.size} messages, about $kb KB")
-                          }
+                          card("Storage and data", "Messages and photos", "M12 3a9 9 0 1 0 9 9M12 3v9") { stack = listOf("storage") }
+                          heading("SUPPORT")
+                          card("Help", "How Zappio works", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-1 .5-1 1-1 1.7M12 17h0") { stack = listOf("help") }
+                          card("Invite a friend", "Share the app link", "M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0") { invite() }
                           card("Log out", "Sign out of this phone", "M9 21H4V3h5M16 17l5-5-5-5M21 12H9") {
                               db.document("tokens/$me").delete().addOnCompleteListener { auth.signOut() }
                           }
@@ -1160,6 +1348,7 @@ jobs:
                   var myName by remember { mutableStateOf<String?>(null) }
                   var myCode by remember { mutableStateOf("") }
                   var noReceipt by remember { mutableStateOf(false) }
+                  var noCall by remember { mutableStateOf(emptyList<String>()) }
                   val names = remember { mutableStateMapOf<String, String>() }
                   val dps = remember { mutableStateMapOf<String, String>() }
                   var chat by remember { mutableStateOf<String?>(null) }
@@ -1172,6 +1361,7 @@ jobs:
                           myName = d.getString("name") ?: ""
                           myCode = d.getString("code") ?: ""
                           noReceipt = d.getBoolean("noReceipt") ?: false
+                          noCall = (d.get("noCall") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
                           contacts = (d.get("contacts") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
                       }
                       val b = db.collection("messages").whereArrayContains("p", me).addSnapshotListener { q, e ->
@@ -1205,7 +1395,7 @@ jobs:
                           val from = d.getString("from") ?: return@addSnapshotListener
                           val at = d.getTimestamp("at")?.toDate()?.time ?: return@addSnapshotListener
                           if (d.metadata.isFromCache || d.getString("answer") != null || CallActivity.active ||
-                              System.currentTimeMillis() - at > 60000) return@addSnapshotListener
+                              System.currentTimeMillis() - at > 60000 || from in noCall) return@addSnapshotListener
                           CallActivity.active = true
                           db.document("pub/$from").get().addOnCompleteListener {
                               val name = if (it.isSuccessful) it.result.getString("name") else null
@@ -1393,7 +1583,7 @@ jobs:
                               }
                           }
                       }
-                      if (settings) SettingsScreen(me, myCode, noReceipt, people.filter { it !in groups }, msgs.filter { !it.g }, { title(it) }) { settings = false }
+                      if (settings) SettingsScreen(me, myCode, noReceipt, people.filter { it !in groups }, msgs, { title(it) }) { settings = false }
                       if (adding) AlertDialog(
                           onDismissRequest = { adding = false },
                           title = { Text("New chat") },
