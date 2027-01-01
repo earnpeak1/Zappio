@@ -932,7 +932,7 @@ jobs:
               fun post(data: Map<String, Any>) {
                   val ref = db.document("status/$me")
                   val item = ref.collection("s").document()
-                  val only = mapOf("only" to contacts)
+                  val only = mapOf("only" to contacts.filter { it !in getSharedPreferences("look", 0).getStringSet("hide$me", emptySet())!! })
                   val batch = db.batch()
                   batch.set(item, data + only + ("at" to FieldValue.serverTimestamp()))
                   batch.set(ref, mapOf("items" to mapOf(item.id to (only + ("at" to System.currentTimeMillis()))),
@@ -982,6 +982,20 @@ jobs:
                   }
                   Column(Modifier.align(Alignment.BottomEnd).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
                       horizontalAlignment = Alignment.End) {
+                      var hiding by remember { mutableStateOf(false) }
+                      var hidden by remember { mutableStateOf(getSharedPreferences("look", 0).getStringSet("hide$me", emptySet())!!.toSet()) }
+                      SmallFloatingActionButton({ hiding = true }, containerColor = Panel, contentColor = Fg) { Text(if (hidden.isEmpty()) "Privacy" else "Hidden: ${hidden.size}", Modifier.padding(6.dp)) }
+                      if (hiding) AlertDialog(onDismissRequest = { hiding = false }, title = { Text("Hide my status from") },
+                          text = { LazyColumn { items(contacts) { id ->
+                              Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                  Checkbox(id in hidden, { on ->
+                                      hidden = if (on) hidden + id else hidden - id
+                                      getSharedPreferences("look", 0).edit().putStringSet("hide$me", hidden).apply()
+                                  })
+                                  Text(names[id] ?: "...")
+                              }
+                          } } },
+                          confirmButton = { TextButton({ hiding = false }) { Text("Done") } })
                       SmallFloatingActionButton({ writing = true }, containerColor = Panel, contentColor = green) { Text("Aa") }
                       SmallFloatingActionButton({ gallery.launch("image/*") }, containerColor = Panel, contentColor = Fg) { Text("Photo", Modifier.padding(6.dp)) }
                       FloatingActionButton({
@@ -1671,7 +1685,7 @@ jobs:
               var attach by remember { mutableStateOf(false) }
               var contact by remember { mutableStateOf(false) }
               var groupInfo by remember { mutableStateOf(false) }
-              if (groupInfo) GroupInfo(me, peer, titleOf, { groupInfo = false }) { groupInfo = false; back() }
+              if (groupInfo) GroupInfo(me, peer, titleOf, people, { groupInfo = false }) { groupInfo = false; back() }
               var find by remember { mutableStateOf<String?>(null) }
               val marks = getSharedPreferences("marks", 0)
               var hidden by remember { mutableStateOf(marks.getStringSet("hide$me", emptySet())!!.toSet()) }
@@ -2018,6 +2032,18 @@ jobs:
                           Text("\u2715", Modifier.clickable { reply = null }.padding(12.dp), color = Color.Gray)
                       }
                   }
+                  val word = input.trimEnd().substringAfterLast(' ').lowercase().trim('.', ',', '!', '?')
+                  val hints = mapOf(
+                      "love pyar pyaar jaan" to "\u2764\uFE0F \uD83D\uDE0D \uD83D\uDE18", "haha lol hahaha" to "\uD83D\uDE02 \uD83E\uDD23",
+                      "hi hello salam bye" to "\uD83D\uDC4B \uD83E\uDD17", "ok okay theek thik done" to "\uD83D\uDC4D \uD83D\uDC4C",
+                      "sad udaas sorry" to "\uD83D\uDE22 \uD83D\uDE4F", "thanks thank shukriya" to "\uD83D\uDE4F \uD83D\uDE0A",
+                      "happy khush mubarak birthday" to "\uD83C\uDF89 \uD83E\uDD73 \uD83C\uDF82", "angry gussa" to "\uD83D\uDE21",
+                      "khana food hungry bhook" to "\uD83C\uDF54 \uD83D\uDE0B", "chai tea coffee" to "\u2615",
+                      "neend sleep sona night" to "\uD83D\uDE34 \uD83C\uDF19", "paise money" to "\uD83D\uDCB0"
+                  ).entries.firstOrNull { word in it.key.split(" ") }?.value
+                  if (canPost && hints != null) Row(Modifier.padding(horizontal = 16.dp)) {
+                      hints.split(" ").forEach { e -> Text(e, Modifier.clickable { input = input.trimEnd() + " " + e + " " }.padding(8.dp), fontSize = 24.sp) }
+                  }
                   if (!canPost) Text("Only admins can post", Modifier.padding(16.dp), color = Color.Gray)
                   else Row(Modifier.padding(8.dp), verticalAlignment = Alignment.Bottom) {
                       TextField(input, { input = it }, Modifier.weight(1f).border(1.dp, Hair, RoundedCornerShape(28.dp)),
@@ -2219,7 +2245,7 @@ jobs:
                               "Add to status" -> {
                                   val ref = db.document("status/$me")
                                   val item = ref.collection("s").document()
-                                  val only = mapOf("only" to people)
+                                  val only = mapOf("only" to people.filter { it !in getSharedPreferences("look", 0).getStringSet("hide$me", emptySet())!! })
                                   val batch = db.batch()
                                   batch.set(item, only + mapOf("src" to m.img, "at" to FieldValue.serverTimestamp()))
                                   batch.set(ref, mapOf("items" to mapOf(item.id to (only + ("at" to System.currentTimeMillis()))),
@@ -2256,7 +2282,7 @@ jobs:
           }
 
           @Composable
-          fun MainActivity.GroupInfo(me: String, id: String, titleOf: (String) -> String, close: () -> Unit, left: () -> Unit) {
+          fun MainActivity.GroupInfo(me: String, id: String, titleOf: (String) -> String, contacts: List<String>, close: () -> Unit, left: () -> Unit) {
               val db = com.google.firebase.firestore.FirebaseFirestore.getInstance()
               val ref = db.document("groups/$id")
               var g by remember { mutableStateOf<com.google.firebase.firestore.DocumentSnapshot?>(null) }
@@ -2264,6 +2290,25 @@ jobs:
               var ask by remember { mutableStateOf<String?>(null) }
               DisposableEffect(id) {
                   val l = ref.addSnapshotListener { d, _ -> g = d }
+                  onDispose { l.remove() }
+              }
+              var tab by remember { mutableStateOf("Members") }
+              var adding by remember { mutableStateOf(false) }
+              var editing by remember { mutableStateOf<String?>(null) }
+              val photos = remember { mutableStateListOf<String>() }
+              fun save(field: String, value: Any) { ref.update(field, value).addOnFailureListener { toast("Not saved: " + it.message) } }
+              val pickDp = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+                  if (uri != null) Thread {
+                      val data = photoData(uri, 200)
+                      runOnUiThread { if (data == null) toast("Photo could not be used") else save("dp", data) }
+                  }.start()
+              }
+              DisposableEffect(id) {
+                  val l = db.collection("messages").whereArrayContains("p", me).addSnapshotListener { q, _ ->
+                      photos.clear()
+                      photos.addAll(q?.documents.orEmpty().filter { it.getString("to") == id && it.getBoolean("once") != true }
+                          .mapNotNull { it.getString("img")?.takeIf { x -> x.startsWith("data:") } })
+                  }
                   onDispose { l.remove() }
               }
               val d = g ?: return
@@ -2287,19 +2332,67 @@ jobs:
                   }
                   task.addOnSuccessListener { left() }.addOnFailureListener(failed)
               }
-              AlertDialog(onDismissRequest = close, title = { Text(d.getString("name") ?: "Group") },
-                  text = {
-                      Column(Modifier.verticalScroll(rememberScrollState())) {
-                          shown.forEach { u ->
-                              Row(verticalAlignment = Alignment.CenterVertically) {
-                                  Text(name(u) + if (u == owner) " (Owner)" else if (u in admins) " (Admin)" else "", Modifier.weight(1f))
-                                  if (admin && u != me && u != owner) TextButton({ ask = u }) { Text("Remove") }
+              androidx.compose.ui.window.Dialog(close, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+              Surface(Modifier.fillMaxSize(), color = Ink) {
+                  Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                      TextButton(close, Modifier.align(Alignment.Start)) { Text("\u2190", fontSize = 26.sp, color = Fg) }
+                      val title = d.getString("name") ?: "Group"
+                      val community = d.getString("type") == "community"
+                      val pic = remember(d.getString("dp")) { d.getString("dp")?.let { bitmap(it) } }
+        Box(Modifier.size(120.dp).panel(60).clickable(enabled = admin) { pickDp.launch("image/*") }, Alignment.Center) {
+            if (pic != null) androidx.compose.foundation.Image(pic.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            else Text(title.take(1).uppercase(), fontSize = 44.sp, color = green)
+        }
+        if (admin) Text("Tap photo to change", Modifier.padding(top = 4.dp), fontSize = 11.sp, color = Color.Gray)
+                      Text(title, Modifier.padding(top = 14.dp), fontSize = 24.sp, color = Fg)
+                      Text((if (community) "Community" else "Group") + " \u00B7 ${shown.size} members", Modifier.padding(6.dp), fontSize = 13.sp, color = Color.Gray)
+                      val desc = d.getString("desc").orEmpty()
+                      if (desc.isNotEmpty() || admin) Text(desc.ifEmpty { "Add group description" }, Modifier.clickable(enabled = admin) { editing = desc }.padding(16.dp, 8.dp), color = if (desc.isEmpty()) green else Fg, fontSize = 14.sp)
+                      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                          listOf("Members", "Media").forEach { t -> TextButton({ tab = t }) { Text(t, color = if (tab == t) green else Color.Gray) } }
+                      }
+                      if (tab == "Media") {
+                          if (photos.isEmpty()) Text("No photos yet", Modifier.padding(24.dp), color = Color.Gray)
+                          photos.asReversed().take(60).chunked(3).forEach { line ->
+                              Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                                  line.forEach { x ->
+                                      val b = remember(x) { bitmap(x) }
+                                      Box(Modifier.weight(1f).aspectRatio(1f).padding(3.dp)) {
+                                          if (b != null) androidx.compose.foundation.Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                                      }
+                                  }
+                                  repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
                               }
                           }
                       }
-                  },
-                  confirmButton = { TextButton({ ask = me }) { Text(if (d.getString("type") == "community") "Leave community" else "Leave group", color = Color.Red) } },
-                  dismissButton = { TextButton(close) { Text("Close") } })
+                      if (tab == "Members" && admin) TextButton({ adding = true }) { Text("+ Add members", color = green, fontSize = 16.sp) }
+                      if (tab == "Members") shown.forEach { u ->
+                          Row(Modifier.fillMaxWidth().padding(16.dp, 4.dp).panel().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                              Avatar("", name(u))
+                              Text(if (u == me) "You" else name(u), Modifier.weight(1f).padding(start = 12.dp), color = Fg)
+                              if (u == owner || u in admins) Text(if (u == owner) "Owner" else "Group Admin", Modifier.background(MineBg, androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(8.dp, 4.dp), fontSize = 11.sp, color = green)
+                              if (admin && u != me && u != owner) TextButton({ ask = u }) { Text("Remove") }
+                          }
+                      }
+                      TextButton({ ask = me }, Modifier.padding(16.dp)) { Text(if (community) "Leave community" else "Leave group", color = Color(0xFFE0083C)) }
+                  }
+              }
+              }
+              if (adding) {
+                  val banned = (d.get("banned") as? List<*>).orEmpty()
+                  val free = contacts.filter { it !in members && it !in banned }
+                  AlertDialog(onDismissRequest = { adding = false }, title = { Text("Add members") },
+                      text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                          if (free.isEmpty()) Text("No one left to add")
+                          free.forEach { u -> Text(titleOf(u), Modifier.fillMaxWidth().clickable { save("members", com.google.firebase.firestore.FieldValue.arrayUnion(u)) }.padding(12.dp)) }
+                      } },
+                      confirmButton = { TextButton({ adding = false }) { Text("Done") } })
+              }
+              editing?.let { text ->
+                  AlertDialog(onDismissRequest = { editing = null }, title = { Text("Group description") },
+                      text = { OutlinedTextField(text, { editing = it.take(300) }) },
+                      confirmButton = { TextButton({ save("desc", text.trim()); editing = null }) { Text("Save") } })
+              }
               ask?.let { u ->
                   AlertDialog(onDismissRequest = { ask = null }, title = { Text(if (u == me) "Leave?" else "Remove ${name(u)}?") },
                       confirmButton = { TextButton({
