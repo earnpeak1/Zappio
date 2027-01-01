@@ -716,9 +716,33 @@ jobs:
                   }
               }
 
+              private fun logCall(secs: Long) {
+                  val me = auth.uid ?: return
+                  val kind = if (video) "video" else "voice"
+                  val ref = db.collection("messages").document()
+                  ref.set(mapOf("p" to listOf(me, peer), "from" to me, "to" to peer, "img" to "", "st" to 0, "at" to FieldValue.serverTimestamp(),
+                      "call" to kind, "dur" to secs, "text" to if (secs == 0L) "Missed $kind call" else kind.replaceFirstChar { it.uppercase() } + " call"))
+                      .addOnSuccessListener {
+                          if (secs == 0L) auth.currentUser?.getIdToken(false)?.addOnSuccessListener { t ->
+                              Thread {
+                                  try {
+                                      val c = URL("https://zappio-push.vercel.app/api/notify").openConnection() as HttpURLConnection
+                                      c.requestMethod = "POST"
+                                      c.doOutput = true
+                                      c.setRequestProperty("Content-Type", "application/json")
+                                      c.setRequestProperty("Authorization", "Bearer ${t.token}")
+                                      c.outputStream.use { o -> o.write("{\"msg\":\"${ref.id}\"}".toByteArray()) }
+                                      c.responseCode
+                                  } catch (e: Exception) { }
+                              }.start()
+                          }
+                      }
+              }
               private fun finishCall(message: String?) {
                   if (ended) return
                   ended = true
+                  // only the caller writes the call into the chat, so it shows once for both people
+                  if (!incoming && sent) logCall(if (since == 0L) 0L else maxOf(1L, (System.currentTimeMillis() - since) / 1000))
                   if (message != null) Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
                   reg?.remove()
                   if (owned) doc().delete()
@@ -1870,6 +1894,22 @@ jobs:
                                                   }
                                               }
                                           }
+                                      } else if (m.call.isNotEmpty() && !m.del) {
+                                          val missed = m.dur == 0L
+                                          Row(Modifier.width(230.dp).background(Color(0x0D000000), RoundedCornerShape(12.dp)).combinedClickable(onLongClick = { selected = m }, onClick = {
+                                              startActivity(Intent(this@ChatScreen, CallActivity::class.java).putExtra("peer", peer).putExtra("video", m.call == "video").putExtra("name", name))
+                                          }).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                              Box(Modifier.size(44.dp).background(Color.White, CircleShape), Alignment.Center) {
+                                                  Icon(lineIcon(if (m.call == "video") "M3 6h12v12H3zM15 10l6-4v12l-6-4"
+                                                      else "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"), "Call",
+                                                      tint = if (missed) Color(0xFFE0083C) else Color.DarkGray)
+                                              }
+                                              Column(Modifier.padding(start = 10.dp)) {
+                                                  Text(m.text, fontWeight = FontWeight.Bold, color = Color.Black)
+                                                  Text(if (missed) "Tap to call back" else if (m.dur < 60) "${m.dur} sec" else "${m.dur / 60} min ${m.dur % 60} sec", color = Color.Gray, fontSize = 13.sp)
+                                              }
+                                          }
+                                          Box(Modifier.align(Alignment.End)) { stamp(Color.Gray) }
                                       } else if (m.once && !m.del) {
                                           val opened = getSharedPreferences("marks", 0).getBoolean("once" + m.id, false) || (m.img.isEmpty() && m.vid.isEmpty())
                                           Text(if (mine) "\u2460 " + m.text else if (opened) "\u2460 Opened" else "\u2460 " + m.text + " - tap", Modifier.clickable(enabled = !mine && !opened) {
@@ -1903,8 +1943,17 @@ jobs:
                           }
                       }
                   }
-                  reply?.let { m -> Text("Replying: " + m.text.take(60) + "  (tap to cancel)",
-                      Modifier.fillMaxWidth().background(Color.White).clickable { reply = null }.padding(14.dp), color = green, maxLines = 2) }
+                  reply?.let { m ->
+                      Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).background(Color.White, RoundedCornerShape(24.dp, 24.dp, 8.dp, 8.dp)).padding(8.dp)
+                          .height(IntrinsicSize.Min).background(soft, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))) {
+                          Box(Modifier.width(5.dp).fillMaxHeight().background(green))
+                          Column(Modifier.weight(1f).padding(12.dp, 8.dp)) {
+                              Text(if (m.from == me) "You" else m.n.ifEmpty { name }, color = green, fontWeight = FontWeight.Bold)
+                              Text(if (m.aud.isNotEmpty()) "\uD83C\uDFA4 Voice message (%d:%02d)".format(m.dur / 60, m.dur % 60) else m.text, maxLines = 2, color = Color.Gray)
+                          }
+                          Text("\u2715", Modifier.clickable { reply = null }.padding(12.dp), color = Color.Gray)
+                      }
+                  }
                   if (!canPost) Text("Only admins can post", Modifier.padding(16.dp), color = Color.Gray)
                   else Row(Modifier.padding(8.dp), verticalAlignment = Alignment.Bottom) {
                       TextField(input, { input = it }, Modifier.weight(1f).shadow(1.dp, RoundedCornerShape(28.dp)),
@@ -2157,6 +2206,7 @@ jobs:
           import androidx.compose.runtime.*
           import androidx.compose.ui.Alignment
           import androidx.compose.ui.Modifier
+          import androidx.compose.ui.focus.focusRequester
           import androidx.compose.ui.graphics.Color as C
           import androidx.compose.ui.graphics.asImageBitmap
           import androidx.compose.ui.input.pointer.pointerInput
@@ -2183,7 +2233,7 @@ jobs:
           data class Sticker(val text: String, val x: Float, val y: Float, val scale: Float, val color: Int, val font: Int, val back: Boolean,
               val line: List<Pair<Float, Float>> = emptyList())
 
-          private val fontNames = listOf("sans-serif", "serif", "monospace", "cursive", "casual", "sans-serif-condensed")
+          private val fontNames = listOf("sans-serif", "serif", "cursive", "casual", "monospace", "sans-serif-black", "sans-serif-condensed", "sans-serif-light")
 
           private fun render(base: Bitmap, items: List<Sticker>, filter: Int = 0): Bitmap {
               val out = base.copy(Bitmap.Config.ARGB_8888, true)
@@ -2273,7 +2323,8 @@ jobs:
                               round("Rotate", "M20 12a8 8 0 1 1-3-6M20 3v5h-5") {
                                   shown?.let { base = Bitmap.createBitmap(it, 0, 0, it.width, it.height, Matrix().apply { postRotate(90f) }, true); items = emptyList(); filter = 0 }
                               }
-                              round("Crop", "M7 2v15h15M2 7h15v15", crop != null) {
+                              round("Crop", "M7 2v15h15M2 7h15v15") { crop = listOf(0f, 0f, 1f, 1f); pen = false }
+                          if (false) {
                                   val r = crop
                                   val b = shown
                                   pen = false
@@ -2375,27 +2426,124 @@ jobs:
                   }
               }
 
-              if (typing) {
+              if (crop != null) shown?.let { pic ->
+                  CropScreen(pic, { crop = null },
+                      rotate = { base = Bitmap.createBitmap(pic, 0, 0, pic.width, pic.height, Matrix().apply { postRotate(-90f) }, true); items = emptyList(); filter = 0 },
+                      done = { base = it; items = emptyList(); filter = 0; crop = null })
+              }
+              if (typing) TextScreen({ typing = false }) { items = items + it; typing = false }
+          }
+
+              @Composable
+              fun CropScreen(pic: Bitmap, cancel: () -> Unit, rotate: () -> Unit, done: (Bitmap) -> Unit) {
+                  var r by remember(pic) { mutableStateOf(listOf(0f, 0f, 1f, 1f)) }
+                  Dialog(cancel, DialogProperties(usePlatformDefaultWidth = false)) {
+                      Column(Modifier.fillMaxSize().background(C(0xFF0B1014))) {
+                          Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), Alignment.Center) {
+                              Box(Modifier.aspectRatio(pic.width.toFloat() / pic.height).pointerInput(pic) {
+                                  // which edges the finger holds; none means move the whole frame
+                                  var hold = listOf(false, false, false, false)
+                                  detectDragGestures(onDragStart = { at ->
+                                      val x = at.x / size.width
+                                      val y = at.y / size.height
+                                      val w = (r[2] - r[0]) / 3
+                                      val h = (r[3] - r[1]) / 3
+                                      hold = listOf(x < r[0] + w, y < r[1] + h, x > r[2] - w, y > r[3] - h)
+                                  }) { _, d ->
+                                      val dx = d.x / size.width
+                                      val dy = d.y / size.height
+                                      r = if (hold.none { it }) {
+                                          val mx = dx.coerceIn(-r[0], 1f - r[2])
+                                          val my = dy.coerceIn(-r[1], 1f - r[3])
+                                          listOf(r[0] + mx, r[1] + my, r[2] + mx, r[3] + my)
+                                      } else listOf(
+                                          if (hold[0]) (r[0] + dx).coerceIn(0f, r[2] - 0.15f) else r[0],
+                                          if (hold[1]) (r[1] + dy).coerceIn(0f, r[3] - 0.15f) else r[1],
+                                          if (hold[2]) (r[2] + dx).coerceIn(r[0] + 0.15f, 1f) else r[2],
+                                          if (hold[3]) (r[3] + dy).coerceIn(r[1] + 0.15f, 1f) else r[3])
+                                  }
+                              }) {
+                                  Image(pic.asImageBitmap(), null, Modifier.fillMaxSize())
+                                  androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                                      val l = r[0] * size.width
+                                      val t = r[1] * size.height
+                                      val w = (r[2] - r[0]) * size.width
+                                      val h = (r[3] - r[1]) * size.height
+                                      fun line(x1: Float, y1: Float, x2: Float, y2: Float, width: Float, color: C) =
+                                          drawLine(color, androidx.compose.ui.geometry.Offset(x1, y1), androidx.compose.ui.geometry.Offset(x2, y2), width)
+                                      for (n in 0..3) {
+                                          line(l + w * n / 3, t, l + w * n / 3, t + h, 2f, C(0x88FFFFFF))
+                                          line(l, t + h * n / 3, l + w, t + h * n / 3, 2f, C(0x88FFFFFF))
+                                      }
+                                      val k = 22.dp.toPx()
+                                      listOf(l to k, l + w to -k).forEach { (x, sx) ->
+                                          listOf(t to k, t + h to -k).forEach { (y, sy) ->
+                                              line(x, y, x + sx, y, 10f, C.White)
+                                              line(x, y, x, y + sy, 10f, C.White)
+                                          }
+                                      }
+                                      for (x in listOf(l, l + w)) line(x, t + h / 2 - k / 2, x, t + h / 2 + k / 2, 10f, C.White)
+                                      for (y in listOf(t, t + h)) line(l + w / 2 - k / 2, y, l + w / 2 + k / 2, y, 10f, C.White)
+                                  }
+                              }
+                          }
+                          Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                              TextButton(cancel) { Text("Cancel", color = green) }
+                              TextButton(rotate) { Text("\u27F2", color = C.White, fontSize = 30.sp) }
+                              TextButton({
+                                  val x = (r[0] * pic.width).toInt()
+                                  val y = (r[1] * pic.height).toInt()
+                                  done(Bitmap.createBitmap(pic, x, y, maxOf(1, ((r[2] - r[0]) * pic.width).toInt()), maxOf(1, ((r[3] - r[1]) * pic.height).toInt())))
+                              }) { Text("Done", color = green) }
+                          }
+                      }
+                  }
+              }
+
+              @Composable
+              fun TextScreen(close: () -> Unit, add: (Sticker) -> Unit) {
                   var text by remember { mutableStateOf("") }
-                  var color by remember { mutableStateOf(0) }
                   var font by remember { mutableStateOf(0) }
                   var back by remember { mutableStateOf(false) }
-                  val colors = listOf(-1, -16777216, -65536, -16711936, -16776961, -256, -65281)
-                  AlertDialog(onDismissRequest = { typing = false }, title = { Text("Add text") },
-                      text = { Column {
-                          OutlinedTextField(text, { text = it.take(60) })
-                          TextButton({ font = (font + 1) % fontNames.size }) { Text("Font: " + fontNames[font]) }
-                          Row { colors.forEachIndexed { n, v ->
-                              Box(Modifier.padding(3.dp).size(if (n == color) 34.dp else 26.dp).background(C.Gray).padding(2.dp).background(C(v)).clickable { color = n })
-                          } }
-                          TextButton({ back = !back }) { Text(if (back) "Background: On" else "Background: Off") }
-                      } },
-                      confirmButton = { TextButton({
-                          if (text.isNotBlank()) items = items + Sticker(text, 0.5f, 0.5f, 1f, colors[color], font, back)
-                          typing = false
-                      }) { Text("Add") } })
+                  var color by remember { mutableStateOf(-1) }
+                  val hues = listOf(-16777216, -1, -65536, -256, -16711936, -16711681, -16776961, -65281, -65536)
+                  val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                  fun family(n: Int) = androidx.compose.ui.text.font.FontFamily(Typeface.create(fontNames[n], Typeface.BOLD))
+                  fun finish() { if (text.isNotBlank()) add(Sticker(text.trim(), 0.5f, 0.5f, 1f, color, font, back)) else close() }
+                  Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+                      LaunchedEffect(Unit) { focus.requestFocus() }
+                      Column(Modifier.fillMaxSize().background(C(0xB3000000)).imePadding()) {
+                          Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                              TextButton({ back = !back }) { Text(if (back) "A\u25A0" else "A\u25A1", color = C.White, fontSize = 20.sp) }
+                              TextButton({ finish() }) { Text("Done", color = C.White, fontSize = 17.sp) }
+                          }
+                          Box(Modifier.weight(1f).fillMaxWidth()) {
+                              androidx.compose.foundation.text.BasicTextField(text, { text = it.take(60).replace("\n", " ") },
+                                  Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 56.dp).focusRequester(focus),
+                                  textStyle = androidx.compose.ui.text.TextStyle(color = C(color), fontSize = 32.sp, fontFamily = family(font),
+                                      textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                                  cursorBrush = androidx.compose.ui.graphics.SolidColor(C.White))
+                              if (text.isEmpty()) Text("Add text", Modifier.align(Alignment.Center), color = C.Gray, fontSize = 22.sp)
+                              fun pick(y: Float, height: Int) {
+                                  val at = (y / height).coerceIn(0f, 1f) * (hues.size - 1)
+                                  val n = at.toInt().coerceAtMost(hues.size - 2)
+                                  color = android.animation.ArgbEvaluator().evaluate(at - n, hues[n], hues[n + 1]) as Int
+                              }
+                              Box(Modifier.align(Alignment.CenterEnd).padding(end = 18.dp).size(14.dp, 220.dp)
+                                  .background(androidx.compose.ui.graphics.Brush.verticalGradient(hues.map { C(it) }), androidx.compose.foundation.shape.CircleShape)
+                                  .pointerInput(Unit) { detectDragGestures { change, _ -> pick(change.position.y, size.height) } })
+                          }
+                          Row(Modifier.horizontalScroll(rememberScrollState()).padding(8.dp)) {
+                              fontNames.indices.forEach { n ->
+                                  Box(Modifier.padding(4.dp).size(44.dp).background(if (n == font) C.White else C(0x99303438), androidx.compose.foundation.shape.CircleShape)
+                                      .clickable { font = n }, Alignment.Center) {
+                                      Text("Aa", color = if (n == font) C.Black else C.White, fontFamily = family(n))
+                                  }
+                              }
+                          }
+                      }
+                  }
               }
-          }
 
           fun ComponentActivity.writeOnVideo(uri: Uri, layer: Bitmap, done: (String?) -> Unit) {
               val out = java.io.File(cacheDir, "edit" + System.currentTimeMillis() + ".mp4")
@@ -2639,7 +2787,7 @@ jobs:
               val g: Boolean, val n: String,
               val vid: String = "", val wave: List<Int> = emptyList(),
               val r: Map<String, String> = emptyMap(), val qn: String = "", val qt: String = "", val del: Boolean = false,
-              val doc: String = "", val poll: List<String> = emptyList(), val exp: Long = 0, val cap: String = "")
+              val doc: String = "", val poll: List<String> = emptyList(), val exp: Long = 0, val cap: String = "", val call: String = "")
 
           data class Group(val name: String, val type: String, val owner: String, val members: List<String>, val admins: List<String>)
 
@@ -2826,7 +2974,7 @@ jobs:
                                 (it.get("r") as? Map<*, *>).orEmpty().entries.associate { x -> x.key.toString() to x.value.toString() },
                                 (it.get("q") as? Map<*, *>)?.get("n")?.toString().orEmpty(), (it.get("q") as? Map<*, *>)?.get("t")?.toString().orEmpty(),
                                 it.getBoolean("del") == true, it.getString("doc").orEmpty(),
-                      (it.get("poll") as? List<*>).orEmpty().map { o -> o.toString() }, it.getLong("exp") ?: 0, it.getString("cap").orEmpty())
+                      (it.get("poll") as? List<*>).orEmpty().map { o -> o.toString() }, it.getLong("exp") ?: 0, it.getString("cap").orEmpty(), it.getString("call").orEmpty())
                           }?.filter { it.exp == 0L || it.exp > System.currentTimeMillis() }?.sortedBy { it.at } ?: emptyList()
                       }
                       val c = db.collection("groups").whereArrayContains("members", me).addSnapshotListener { q, _ ->
