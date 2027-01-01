@@ -101,7 +101,7 @@ jobs:
                 </intent-filter>
               </activity>
               <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone|camera"/>
-                        <activity android:name=".CallActivity" android:exported="false" android:launchMode="singleTask" android:taskAffinity=".call"
+                        <activity android:name=".CallActivity" android:theme="@android:style/Theme.Material.NoActionBar" android:exported="false" android:launchMode="singleTask" android:taskAffinity=".call"
                 android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
               <receiver android:name=".InstallReceiver" android:exported="false"/>
               <service android:name=".PushService" android:exported="false">
@@ -130,14 +130,18 @@ jobs:
                   val d = msg.data
                   if (MainActivity.visible || CallActivity.active) return
                   val call = d["type"] != "message"
+                  val set = getSharedPreferences("notify", 0)
+                  if (!call && !set.getBoolean("msg", true)) return
+                  val quiet = !call && !set.getBoolean("sound", true)
                   val nm = getSystemService(NotificationManager::class.java)
                   val b = if (Build.VERSION.SDK_INT >= 26) {
-                      val ch = NotificationChannel(if (call) "call" else "msg", if (call) "Calls" else "Messages", NotificationManager.IMPORTANCE_HIGH)
+                      val ch = NotificationChannel(if (call) "call" else if (quiet) "msg_quiet" else "msg", if (call) "Calls" else if (quiet) "Silent messages" else "Messages",
+                if (quiet) NotificationManager.IMPORTANCE_LOW else NotificationManager.IMPORTANCE_HIGH)
                       if (call) ch.setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE),
                           android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
                       nm.createNotificationChannel(ch)
                       Notification.Builder(this, ch.id)
-                  } else Notification.Builder(this).setDefaults(Notification.DEFAULT_ALL)
+                  } else Notification.Builder(this).setDefaults(if (quiet) 0 else Notification.DEFAULT_ALL)
                   val target = if (call) Intent(this, CallActivity::class.java).putExtra("push", true)
                                 else Intent(this, MainActivity::class.java)
                             val open = PendingIntent.getActivity(this, if (call) 2 else 0, target,
@@ -147,7 +151,7 @@ jobs:
                       if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(45000)
                   }
                   val n = b.setSmallIcon(android.R.drawable.stat_notify_chat)
-                      .setContentTitle(d["title"]).setContentText(if (call) "Incoming call, tap to answer" else d["body"]).setContentIntent(open).setAutoCancel(true).build()
+                      .setContentTitle(d["title"]).setContentText(if (call) "Incoming call, tap to answer" else if (set.getBoolean("preview", true)) d["body"] else "New message").setContentIntent(open).setAutoCancel(true).build()
                             if (call) n.flags = n.flags or Notification.FLAG_INSISTENT
                             nm.notify(if (call) null else d["title"], if (call) 3 else 2, n)
               }
@@ -282,6 +286,7 @@ jobs:
           cat > app/src/main/java/com/zappio/app/CallActivity.kt <<'EOF'
           package com.zappio.app
 
+          import androidx.compose.ui.graphics.asAndroidPath
           import android.content.Context
           import android.content.Intent
           import android.content.pm.PackageManager
@@ -301,6 +306,15 @@ jobs:
           import java.net.URL
 
           // Same signaling as the web app: calls/{callee} holds offer and answer as JSON
+          class PathIcon(d: String) : android.graphics.drawable.Drawable() {
+              private val path = androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toPath().asAndroidPath()
+              private val paint = android.graphics.Paint(1).apply { color = -1; style = android.graphics.Paint.Style.STROKE; strokeWidth = 2f; strokeCap = android.graphics.Paint.Cap.ROUND }
+              override fun draw(c: android.graphics.Canvas) { c.save(); c.translate(bounds.left.toFloat(), bounds.top.toFloat()); c.scale(bounds.width() / 24f, bounds.height() / 24f); c.drawPath(path, paint); c.restore() }
+              override fun setAlpha(a: Int) {}
+              override fun setColorFilter(f: android.graphics.ColorFilter?) {}
+              @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+          }
+
           class CallActivity : ComponentActivity() {
               companion object { var active = false }
               private val main = Handler(Looper.getMainLooper())
@@ -312,6 +326,21 @@ jobs:
               private var audioTrack: AudioTrack? = null
               private var reg: ListenerRegistration? = null
               private var ring: Ringtone? = null
+              private var back: android.media.ToneGenerator? = null
+              private var since = 0L
+
+              private fun connected() {
+                  back?.release(); back = null
+                  if (since != 0L) return
+                  since = System.currentTimeMillis()
+                  fun tick() {
+                      if (ended) return
+                      val s = (System.currentTimeMillis() - since) / 1000
+                      status.text = intent.getStringExtra("name").orEmpty() + "\n" + "%02d:%02d".format(s / 60, s % 60)
+                      main.postDelayed({ tick() }, 1000)
+                  }
+                  tick()
+              }
               private lateinit var remote: SurfaceViewRenderer
               private lateinit var local: SurfaceViewRenderer
               private lateinit var status: TextView
@@ -357,14 +386,24 @@ jobs:
                   local.init(egl.eglBaseContext, null)
                   local.setZOrderMediaOverlay(true)
                   root.addView(remote, FrameLayout.LayoutParams(-1, -1))
-                  root.addView(local, FrameLayout.LayoutParams(300, 400, Gravity.END or Gravity.TOP))
+                  root.addView(local, FrameLayout.LayoutParams(300, 400, Gravity.END or Gravity.TOP).apply { setMargins(32, 320, 32, 0) })
+                  if (!video) {
+                      val dp = resources.displayMetrics.density
+                      val face = android.widget.ImageView(this).apply {
+                          scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                          background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0xFF1F3329.toInt()) }
+                          clipToOutline = true
+                      }
+                      root.addView(face, FrameLayout.LayoutParams((160 * dp).toInt(), (160 * dp).toInt(), Gravity.CENTER))
+                      db.document("card/$peer/f/dp").get().addOnSuccessListener { bitmap(it.getString("dp").orEmpty())?.let { pic -> face.setImageBitmap(pic) } }
+                  }
                   if (!video) { remote.visibility = View.GONE; local.visibility = View.GONE }
                   status = TextView(this).apply {
                       textSize = 22f; gravity = Gravity.CENTER; setTextColor(-1); setPadding(32, 120, 32, 0)
                       text = intent.getStringExtra("name").orEmpty() + "\n" + if (incoming) "Incoming call" else "Calling..."
                   }
                   root.addView(status, FrameLayout.LayoutParams(-1, -2))
-                  bar = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(16, 16, 16, 64) }
+                  bar = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(16, 32, 16, 64); setBackgroundColor(0x99101C16.toInt()) }
                   root.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
                   setContentView(root)
 
@@ -401,12 +440,34 @@ jobs:
                       }
               }
 
-              private fun button(label: String, onClick: (Button) -> Unit) {
-                  val b = Button(this)
-                  b.text = label
-                  b.setOnClickListener { onClick(b) }
-                  bar.addView(b)
+              private fun button(label: String, onClick: (TextView) -> Unit) {
+                  val d = when (label) {
+                      "End", "Decline", "Accept" -> "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"
+                      "Mute" -> "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4"
+                      "Speaker" -> "M4 9h4l5-4v14l-5-4H4zM17 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"
+                      else -> "M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5"
+                  }
+                  val base = when (label) { "End", "Decline" -> 0xFFE53935.toInt(); "Accept" -> 0xFF1DA857.toInt(); else -> 0x33FFFFFF }
+                  val dp = resources.displayMetrics.density
+                  val circle = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(base) }
+                  val icon = android.widget.ImageView(this).apply {
+                      background = circle
+                      setImageDrawable(PathIcon(d))
+                      setPadding((18 * dp).toInt(), (18 * dp).toInt(), (18 * dp).toInt(), (18 * dp).toInt())
+                      contentDescription = label
+                  }
+                  val caption = TextView(this).apply { text = label; setTextColor(-1); textSize = 13f; gravity = Gravity.CENTER; setPadding(0, 12, 0, 0) }
+                  val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+                  box.addView(icon, LinearLayout.LayoutParams((64 * dp).toInt(), (64 * dp).toInt()))
+                  box.addView(caption)
+                  var on = false
+                  icon.setOnClickListener {
+                      if (label == "Mute" || label == "Speaker") { on = !on; circle.setColor(if (on) 0xFF5F6B66.toInt() else base) }
+                      onClick(caption)
+                  }
+                  bar.addView(box, LinearLayout.LayoutParams(0, -2, 1f))
               }
+
 
               private fun doc() = db.document("calls/" + if (incoming) auth.uid else peer)
 
@@ -443,6 +504,10 @@ jobs:
 
               private fun connect(turn: JSONObject?) {
                   val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                  if (!incoming) try {
+                      back = android.media.ToneGenerator(AudioManager.STREAM_VOICE_CALL, 80)
+                      back?.startTone(android.media.ToneGenerator.TONE_SUP_RINGTONE)
+                  } catch (e: Exception) { }
                   audio.mode = AudioManager.MODE_IN_COMMUNICATION
                   audio.isSpeakerphoneOn = video
                   PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(applicationContext).createInitializationOptions())
@@ -463,7 +528,7 @@ jobs:
                   val conn = f.createPeerConnection(config, object : PeerConnection.Observer {
                       override fun onIceConnectionChange(s: PeerConnection.IceConnectionState?) {
                           runOnUiThread {
-                              if (s == PeerConnection.IceConnectionState.CONNECTED) status.text = if (video) "" else intent.getStringExtra("name").orEmpty() + "\nConnected"
+                              if (s == PeerConnection.IceConnectionState.CONNECTED) connected()
                               if (s == PeerConnection.IceConnectionState.FAILED) finishCall("Connection failed")
                           }
                       }
@@ -601,6 +666,7 @@ jobs:
                   active = false
                   main.removeCallbacksAndMessages(null)
                   ring?.stop()
+                  back?.release()
                   try { capturer?.stopCapture() } catch (e: Exception) { }
                   capturer?.dispose()
                   pc?.dispose()
@@ -693,7 +759,7 @@ jobs:
                       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                           pill("\u2715", close)
                           Spacer(Modifier.weight(1f))
-                          pill("\uD83C\uDFA8") { color = (color + 1) % colors.size }
+                          pill("Color") { color = (color + 1) % colors.size }
                           pill("Font") { font = (font + 1) % fonts.size }
                           pill("B") { bold = !bold }
                       }
@@ -862,7 +928,7 @@ jobs:
                       lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
                   } catch (e: SecurityException) { null }
                   if (found == null) toast("Turn on location, open Maps once, then try again")
-                  else broadcast = "\uD83D\uDCCD My location: https://maps.google.com/?q=${found.latitude},${found.longitude}"
+                  else broadcast = "My location: https://maps.google.com/?q=${found.latitude},${found.longitude}"
               }
               val tonePick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
                   @Suppress("DEPRECATION")
@@ -956,7 +1022,7 @@ jobs:
                       if (top != null) key(top) {
                           Column(Modifier.verticalScroll(rememberScrollState())) {
                               val heads = mapOf("account" to "Account", "privacy" to "Privacy", "chats" to "Chats",
-                                  "storage" to "Storage and data", "help" to "Help", "lists" to "Lists")
+                                  "storage" to "Storage and data", "appearance" to "Appearance", "broadcast" to "New broadcast", "notifications" to "Notifications", "help" to "Help", "lists" to "Lists")
                               Row(verticalAlignment = Alignment.CenterVertically) {
                                   TextButton({ stack = stack.dropLast(1) }) { Text("\u2190", fontSize = 26.sp, color = Color.Black) }
                                   Text(heads[top] ?: nameOf(top.removePrefix("who:")), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.Black)
@@ -983,7 +1049,18 @@ jobs:
                                       card("Log out", "", "M9 21H4V3h5M16 17l5-5-5-5M21 12H9") {
                                           db.document("tokens/$me").delete().addOnCompleteListener { auth.signOut() }
                                       }
-                                      card("Edit profile", "Name, photo, about", person) { stack = emptyList() }
+                                      Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                  Box(Modifier.padding(12.dp).clickable { pick.launch("image/*") }) { Avatar(photo, name) }
+                                  TextButton({ pick.launch("image/*") }) { Text("Change profile photo") }
+                              }
+                              var newName by remember(name) { mutableStateOf(name) }
+                              var bio by remember(about) { mutableStateOf(about) }
+                              OutlinedTextField(newName, { newName = it.take(30) }, Modifier.fillMaxWidth().padding(22.dp, 4.dp), label = { Text("Name") })
+                              OutlinedTextField(bio, { bio = it.take(80) }, Modifier.fillMaxWidth().padding(22.dp, 4.dp), label = { Text("Bio") })
+                              Button({
+                                  if (newName.isBlank()) toast("Enter your name")
+                                  else { save("name", newName.trim()); save("about", bio.trim()); toast("Profile saved") }
+                              }, Modifier.fillMaxWidth().padding(22.dp, 10.dp)) { Text("Save profile") }
                                       card("Privacy", "Choose who sees what", lock) { stack = stack + "privacy" }
                                   }
                                   "privacy" -> {
@@ -1008,9 +1085,9 @@ jobs:
                                   }
                                   "chats" -> {
                                       card("Export chat history", "Download your messages as a text file", file) { export.launch("zappio-chats.txt") }
-                                      card("Wallpaper and text size", "Change the chat look", "M12 3a9 9 0 1 0 0 18c2 0 1-3 3-3h3a3 3 0 0 0 3-3c0-7-4-12-9-12z") { look = true }
+                                      card("Wallpaper and text size", "Change the chat look", "M12 3a9 9 0 1 0 0 18c2 0 1-3 3-3h3a3 3 0 0 0 3-3c0-7-4-12-9-12z") { stack = stack + "appearance" }
                                       card("Lists", "Group your contacts", list) { stack = stack + "lists" }
-                                      card("Broadcast", "Message many people", "M4 4h16v12H9l-5 4zM9 10h0M13 8a3 3 0 0 1 0 4") { broadcast = "" }
+                                      card("Broadcast", "Message many people", "M4 4h16v12H9l-5 4zM9 10h0M13 8a3 3 0 0 1 0 4") { stack = stack + "broadcast" }
                                   }
                                   "storage" -> {
                                       val bytes = msgs.sumOf { (it.img.length + it.aud.length + it.text.length).toLong() }
@@ -1031,6 +1108,72 @@ jobs:
                                       card("Privacy help", "Hide your details", lock) { stack = stack + "privacy" }
                                       card("Invite a friend", "Share the app link", person) { invite() }
                                   }
+                                  "appearance" -> {
+                                      val prefs = getSharedPreferences("look", 0)
+                                      var size by remember { mutableStateOf(prefs.getInt("size", 17)) }
+                                      var wall by remember { mutableStateOf(prefs.getLong("wall", 0xFFEFE9E0)) }
+                                      Column(Modifier.fillMaxWidth().background(Color(wall)).padding(24.dp)) {
+                                          Text("This is how your messages look", Modifier.background(Color.White, RoundedCornerShape(14.dp)).padding(12.dp), fontSize = size.sp, color = Color.Black)
+                                      }
+                                      heading("TEXT SIZE")
+                                      Row(Modifier.padding(horizontal = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                          listOf("Small" to 15, "Normal" to 17, "Large" to 21).forEach { (label, v) ->
+                                              Button({ size = v; prefs.edit().putInt("size", v).apply() }, Modifier.weight(1f),
+                                                  colors = ButtonDefaults.buttonColors(containerColor = if (size == v) green else soft,
+                                                      contentColor = if (size == v) Color.White else Color.Black)) { Text(label) }
+                                          }
+                                      }
+                                      heading("CHAT WALLPAPER")
+                                      listOf(0xFFEFE9E0, 0xFFE3F2FD, 0xFFE8F5E9, 0xFFFCE4EC, 0xFFEDE7F6, 0xFFFFF3E0, 0xFFE0F2F1, 0xFFECEFF1).chunked(4).forEach { line ->
+                                          Row(Modifier.fillMaxWidth().padding(22.dp, 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                              line.forEach { c ->
+                                                  Box(Modifier.size(64.dp).background(if (wall == c) green else Color.LightGray, RoundedCornerShape(18.dp)).padding(3.dp)
+                                                      .background(Color(c), RoundedCornerShape(16.dp)).clickable { wall = c; prefs.edit().putLong("wall", c).apply() })
+                                              }
+                                          }
+                                      }
+                                  }
+                                  "notifications" -> {
+                                      val prefs = getSharedPreferences("notify", 0)
+                                      var changed by remember { mutableStateOf(0) }
+                                      heading("MESSAGES")
+                                      listOf("msg" to "Message notifications", "preview" to "Show message text", "sound" to "Sound and popup").forEach { (key, label) ->
+                                          val on = remember(changed) { prefs.getBoolean(key, true) }
+                                          toggle(label, on) { prefs.edit().putBoolean(key, it).apply(); changed++ }
+                                      }
+                                      heading("CALLS")
+                                      card("Call ringtone", "Choose the incoming call sound", "M9 18V5l12-2v13M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0") {
+                                          tonePick.launch(android.content.Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
+                                              .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_RINGTONE))
+                                      }
+                                      heading("PHONE SETTINGS")
+                                      card("Vibration and tones", "Open Android notification settings", "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4") {
+                                          startActivity(android.content.Intent("android.settings.APPLICATION_DETAILS_SETTINGS", android.net.Uri.parse("package:$packageName")))
+                                      }
+                                  }
+                                  "broadcast" -> {
+                                      var text by remember { mutableStateOf("") }
+                                      var picked by remember { mutableStateOf(setOf<String>()) }
+                                      OutlinedTextField(text, { text = it.take(1000) }, Modifier.fillMaxWidth().padding(22.dp, 10.dp), label = { Text("Broadcast message") }, minLines = 3)
+                                      Row(Modifier.fillMaxWidth().padding(22.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) {
+                                          Text("${picked.size} of ${people.size} selected", Modifier.weight(1f), color = Color.Gray)
+                                          TextButton({ picked = if (picked.size == people.size) emptySet() else people.toSet() }) { Text("Select all") }
+                                      }
+                                      people.forEach { p ->
+                                          toggle(nameOf(p), p in picked) { picked = if (it) picked + p else picked - p }
+                                      }
+                                      Button({
+                                          picked.forEach { p ->
+                                              val ref = db.collection("messages").document()
+                                              ref.set(mapOf("p" to listOf(me, p), "from" to me, "to" to p, "text" to text.trim(), "img" to "",
+                                                  "st" to 0, "at" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnSuccessListener { notifyServer(ref.id) }
+                                          }
+                                          toast("Broadcast sent")
+                                          text = ""
+                                          picked = emptySet()
+                                      }, Modifier.fillMaxWidth().padding(22.dp, 14.dp), enabled = text.isNotBlank() && picked.isNotEmpty()) { Text("Send broadcast") }
+                                  }
+
                                   "lists" -> {
                                       val saved = (my["lists"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
                                       var listName by remember { mutableStateOf("") }
@@ -1094,14 +1237,11 @@ jobs:
                               tonePick.launch(android.content.Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
                                   .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_RINGTONE))
                           }
-                          card("Appearance", "Themes, wallpaper, text size", "M12 3a9 9 0 1 0 0 18c2 0 1-3 3-3h3a3 3 0 0 0 3-3c0-7-4-12-9-12zM8 10h0M12 7h0M16 10h0") { look = true }
-                          card("Broadcasts", "Send one message to many people", "M4 4h16v12H9l-5 4zM9 10h0M13 8a3 3 0 0 1 0 4") { broadcast = "" }
-                          card("Events", "Plan and share events", "M4 6h16v15H4zM4 10h16M8 3v5M16 3v5") { broadcast = "\uD83D\uDCC5 Event: \nDate: \nPlace: " }
+                          card("Appearance", "Themes, wallpaper, text size", "M12 3a9 9 0 1 0 0 18c2 0 1-3 3-3h3a3 3 0 0 0 3-3c0-7-4-12-9-12zM8 10h0M12 7h0M16 10h0") { stack = stack + "appearance" }
+                          card("Broadcasts", "Send one message to many people", "M4 4h16v12H9l-5 4zM9 10h0M13 8a3 3 0 0 1 0 4") { stack = stack + "broadcast" }
+                          card("Events", "Plan and share events", "M4 6h16v15H4zM4 10h16M8 3v5M16 3v5") { broadcast = "Event: \nDate: \nPlace: " }
                           heading("ALERTS")
-                          card("Notifications", "Messages and calls", "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4") {
-                              startActivity(android.content.Intent("android.settings.APPLICATION_DETAILS_SETTINGS",
-                                  android.net.Uri.parse("package:$packageName")))
-                          }
+                          card("Notifications", "Messages and calls", "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4") { stack = listOf("notifications") }
                           card("Storage and data", "Messages and photos", "M12 3a9 9 0 1 0 9 9M12 3v9") { stack = listOf("storage") }
                           heading("SUPPORT")
                           card("Help", "How Zappio works", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-1 .5-1 1-1 1.7M12 17h0") { stack = listOf("help") }
@@ -1188,6 +1328,8 @@ jobs:
           cat > app/src/main/java/com/zappio/app/Chat.kt <<'EOF'
           package com.zappio.app
 
+          import androidx.compose.foundation.rememberScrollState
+          import androidx.compose.foundation.verticalScroll
           import android.content.Intent
           import android.graphics.Bitmap
           import android.graphics.BitmapFactory
@@ -1259,6 +1401,83 @@ jobs:
               }.start()
           }
 
+          @Composable
+          fun MainActivity.ContactProfile(me: String, peer: String, name: String, dp: String, thread: List<Msg>, close: () -> Unit) {
+              var code by remember { mutableStateOf("") }
+              var about by remember { mutableStateOf("") }
+              var seen by remember { mutableStateOf("") }
+              var blocked by remember { mutableStateOf(false) }
+              var reason by remember { mutableStateOf<String?>(null) }
+              var list by remember { mutableStateOf<String?>(null) }
+              DisposableEffect(peer) {
+                  db.document("card/$peer/f/code").get().addOnSuccessListener { code = it.getString("code").orEmpty() }
+                  db.document("card/$peer/f/about").get().addOnSuccessListener { about = it.getString("about").orEmpty() }
+                  db.document("card/$peer/f/seen").get().addOnSuccessListener {
+                      val at = it.getTimestamp("seen")?.toDate()?.time ?: 0L
+                      if (at > 0) seen = if (it.getBoolean("away") == false && System.currentTimeMillis() - at < 90000) "online"
+                          else "last seen " + whenText(at)
+                  }
+                  val reg = db.document("users/$me").addSnapshotListener { d, _ -> blocked = (d?.get("blocked") as? List<*>)?.contains(peer) == true }
+                  onDispose { reg.remove() }
+              }
+              val links = thread.mapNotNull { Regex("https?://\\S+").find(it.text)?.value }
+              val media = thread.count { it.img.isNotEmpty() || it.vid.isNotEmpty() }
+              fun call(video: Boolean) = startActivity(Intent(this, CallActivity::class.java).putExtra("peer", peer).putExtra("video", video).putExtra("name", name))
+              Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+                  Surface(Modifier.fillMaxSize(), color = Color.White) {
+                      Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                              IconButton(close) { Icon(lineIcon("M19 12H5M12 19l-7-7 7-7"), "Back") }
+                              Text("Contact Profile", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                          }
+                          val pic = remember(dp) { if (dp.startsWith("data:")) bitmap(dp) else null }
+                          Box(Modifier.padding(12.dp).size(130.dp).clip(CircleShape).background(soft), Alignment.Center) {
+                              if (pic != null) Image(pic.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                              else Text(name.take(1), fontSize = 48.sp, color = green)
+                          }
+                          Text(name, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                          listOf(seen, about, if (code.isEmpty()) "" else "Code: $code").filter { it.isNotEmpty() }.forEach { Text(it, color = Color.Gray) }
+                          Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                              listOf(Triple("Message", "M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z", close),
+                                  Triple("Call", "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2", { call(false) }),
+                                  Triple("Video", "M3 6h12v12H3zM15 10l6-4v12l-6-4", { call(true) })).forEach { (label, icon, action) ->
+                                  Column(Modifier.weight(1f).background(soft, RoundedCornerShape(18.dp)).clickable { action() }.padding(14.dp),
+                                      horizontalAlignment = Alignment.CenterHorizontally) {
+                                      Icon(lineIcon(icon), null, tint = green)
+                                      Text(label)
+                                  }
+                              }
+                          }
+                          @Composable
+                          fun row(label: String, end: String, color: Color, onClick: () -> Unit) {
+                              Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(soft, RoundedCornerShape(18.dp))
+                                  .clickable { onClick() }.padding(20.dp, 18.dp)) {
+                                  Text(label, Modifier.weight(1f), color = color, fontSize = 17.sp)
+                                  Text(end, color = color)
+                              }
+                          }
+                          row("Media", "$media  >", Color.Black) { toast("Photos and videos are in the chat") }
+                          row("Links", "${links.size}  >", Color.Black) { list = links.joinToString("\n").ifEmpty { "No links yet" } }
+                          row(if (blocked) "Unblock Contact" else "Block Contact", ">", Color(0xFFE5484D)) {
+                              db.document("users/$me").set(mapOf("blocked" to if (blocked) FieldValue.arrayRemove(peer) else FieldValue.arrayUnion(peer)), SetOptions.merge())
+                          }
+                          row("Report Contact", ">", Color(0xFFE5484D)) { reason = "" }
+                      }
+                  }
+              }
+              list?.let { AlertDialog(onDismissRequest = { list = null }, title = { Text("Links") }, text = { Text(it) },
+                  confirmButton = { TextButton({ list = null }) { Text("OK") } }) }
+              reason?.let { value ->
+                  AlertDialog(onDismissRequest = { reason = null }, title = { Text("Report") },
+                      text = { OutlinedTextField(value, { reason = it.take(500) }, label = { Text("Reason") }) },
+                      confirmButton = { TextButton({
+                          db.collection("reports").add(mapOf("from" to me, "about" to peer, "reason" to value, "at" to FieldValue.serverTimestamp()))
+                              .addOnSuccessListener { toast("Report sent") }.addOnFailureListener { toast("Report not sent") }
+                          reason = null
+                      }) { Text("Send") } })
+              }
+          }
+
           // own doodle pattern behind the messages
           fun Modifier.doodles() = drawBehind {
               val step = 64.dp.toPx()
@@ -1292,6 +1511,7 @@ jobs:
               var input by remember { mutableStateOf("") }
               var menu by remember { mutableStateOf(false) }
               var viewing by remember { mutableStateOf<Msg?>(null) }
+              var profile by remember { mutableStateOf(false) }
               var forward by remember { mutableStateOf<Msg?>(null) }
               var recording by remember { mutableStateOf(false) }
               val levels = remember { mutableListOf<Int>() }
@@ -1321,8 +1541,8 @@ jobs:
               Column(Modifier.fillMaxSize().background(Color(prefs.getLong("wall", 0xFFEFE9E0))).doodles()) {
                   Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                       IconButton(back) { Icon(lineIcon("M19 12H5M12 19l-7-7 7-7"), "Back") }
-                      Avatar(dps[peer].orEmpty(), name)
-                      Text(name, Modifier.weight(1f).padding(start = 10.dp), fontSize = 19.sp, maxLines = 1, color = Color.Black)
+                      Box(Modifier.clickable { if (!isGroup) profile = true }) { Avatar(dps[peer].orEmpty(), name) }
+                      Text(name, Modifier.weight(1f).clickable { if (!isGroup) profile = true }.padding(start = 10.dp), fontSize = 19.sp, maxLines = 1, color = Color.Black)
                       if (!isGroup) listOf(true, false).forEach { video ->
                           IconButton({
                               startActivity(Intent(this@ChatScreen, CallActivity::class.java).putExtra("peer", peer)
@@ -1406,7 +1626,7 @@ jobs:
                                           val on = voice.playing == m.id
                                           Row(verticalAlignment = Alignment.CenterVertically) {
                                               Box { Avatar(dps[m.from].orEmpty(), if (mine) "Me" else m.n.ifEmpty { name })
-                                                  Text("\uD83C\uDFA4", Modifier.align(Alignment.BottomEnd), fontSize = 14.sp) }
+                                                  Icon(lineIcon("M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4"), null, Modifier.align(Alignment.BottomEnd).size(16.dp), tint = Color(0xFF007AFF)) }
                                               Text(if (on) "\u275A\u275A" else "\u25B6", Modifier.clickable {
                                                   if (on) voice.halt() else voice.play(m.id, m.aud)
                                               }.padding(12.dp), fontSize = 24.sp, color = Color.Gray)
@@ -1472,6 +1692,7 @@ jobs:
                   }
               }
 
+              if (profile) ContactProfile(me, peer, name, dps[peer].orEmpty(), thread) { profile = false }
               viewing?.let { m ->
                   Dialog({ viewing = null }, DialogProperties(usePlatformDefaultWidth = false)) {
                       Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
@@ -1658,8 +1879,14 @@ jobs:
           class MainActivity : ComponentActivity() {
               companion object { var visible = false }
               var resumes by mutableStateOf(0)
-              override fun onResume() { super.onResume(); visible = true; resumes++ }
-              override fun onPause() { visible = false; super.onPause() }
+              fun ping(away: Boolean) {
+                  val me = auth.uid ?: return
+                  val data = mapOf("seen" to FieldValue.serverTimestamp(), "away" to away)
+                  db.document("users/$me").set(data, SetOptions.merge())
+                  db.document("card/$me/f/seen").set(data)
+              }
+              override fun onResume() { super.onResume(); visible = true; resumes++; ping(false) }
+              override fun onPause() { ping(true); visible = false; super.onPause() }
               override fun onCreate(s: Bundle?) {
                   super.onCreate(s)
                   window.statusBarColor = android.graphics.Color.WHITE
@@ -1978,7 +2205,7 @@ jobs:
                                                   favs = if (p in favs) favs - p else favs + p
                                                   prefs.edit().putStringSet("fav$me", favs).apply()
                                               }) {
-                                                  Text(if (p in favs) "\u2665" else "\u2661", fontSize = 26.sp, color = if (p in favs) green else Color.Black)
+                                                  Icon(lineIcon("M12 20C4 14 3 11 3 8.5A4.5 4.5 0 0 1 12 6a4.5 4.5 0 0 1 9 2.5c0 2.500-1 5.500-9 11.500z"), "Favorite", tint = if (p in favs) green else Color.Gray)
                                               }
                                               IconButton({ ring(p, false) }) { Icon(lineIcon(phone), "Voice call") }
                                               IconButton({ ring(p, true) }) { Icon(lineIcon(cam), "Video call") }
@@ -2015,9 +2242,9 @@ jobs:
                           }
                           Surface(Modifier.fillMaxWidth().padding(14.dp), shape = RoundedCornerShape(36.dp), color = soft, shadowElevation = 6.dp) {
                               Row(Modifier.padding(vertical = 10.dp)) {
-                                  listOf("Chats" to "\uD83D\uDCAC", "Status" to "\u2295", "Community" to "\uD83D\uDC65", "Calls" to "\uD83D\uDCDE").forEach { (label, icon) ->
+                                  listOf("Chats" to "M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z", "Status" to "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8v8M8 12h8", "Community" to "M6 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M18 14a6 6 0 0 1 3 6", "Calls" to "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2").forEach { (label, icon) ->
                                       Column(Modifier.weight(1f).clickable { tab = label }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                          Text(icon, fontSize = 20.sp)
+                                          Icon(lineIcon(icon), label, tint = if (tab == label) green else Color.Gray)
                                           Text(label, fontSize = 12.sp, color = if (tab == label) green else Color.Gray,
                                               fontWeight = if (tab == label) FontWeight.Bold else FontWeight.Normal)
                                       }
