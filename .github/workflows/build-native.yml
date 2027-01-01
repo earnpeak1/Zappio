@@ -139,6 +139,12 @@ jobs:
               }
               override fun onMessageReceived(msg: RemoteMessage) {
                   val d = msg.data
+                  d["mid"]?.let { mid ->
+                      val store = FirebaseFirestore.getInstance()
+                      val ref = store.document("messages/$mid")
+                      // only 0 -> 1, never undo "seen"
+                      store.runTransaction { t -> if (t.get(ref).getLong("st") == 0L) t.update(ref, "st", 1); null }
+                  }
                   if (MainActivity.visible || CallActivity.active) return
                   val call = d["type"] != "message"
                   if (call) FirebaseAuth.getInstance().uid?.let { FirebaseFirestore.getInstance().document("calls/$it").update("ringing", true) }
@@ -1779,7 +1785,22 @@ jobs:
                   if (selected == null) Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                       IconButton(back) { Icon(lineIcon("M19 12H5M12 19l-7-7 7-7"), "Back") }
                       Box(Modifier.clickable { if (!isGroup) profile = true }) { Avatar(dps[peer].orEmpty(), name) }
-                      Text(name, Modifier.weight(1f).clickable { if (isGroup) groupInfo = true else profile = true }.padding(start = 10.dp), fontSize = 19.sp, maxLines = 1, color = Color.Black)
+                      Column(Modifier.weight(1f).clickable { if (isGroup) groupInfo = true else profile = true }.padding(start = 10.dp)) {
+                          Text(name, fontSize = 19.sp, maxLines = 1, color = Color.Black)
+                          var at by remember(peer) { mutableStateOf(0L) }
+                          var away by remember(peer) { mutableStateOf(true) }
+                          var now by remember { mutableStateOf(System.currentTimeMillis()) }
+                          if (!isGroup) DisposableEffect(peer) {
+                              val reg = db.document("card/$peer/f/seen").addSnapshotListener { d, e ->
+                                  at = if (e != null) 0L else d?.getTimestamp("seen")?.toDate()?.time ?: 0L
+                                  away = d?.getBoolean("away") != false
+                              }
+                              onDispose { reg.remove() }
+                          }
+                          LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(15000) } }
+                          if (!isGroup && at > 0) Text(if (!away && now - at < 90000) "online" else "last seen " + whenText(at),
+                              fontSize = 12.sp, maxLines = 1, color = Color.Gray)
+                      }
                       if (!isGroup) listOf(true, false).forEach { video ->
                           IconButton({
                               startActivity(Intent(this@ChatScreen, CallActivity::class.java).putExtra("peer", peer)
@@ -1836,7 +1857,7 @@ jobs:
                               Row {
                                   Text(java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(m.at), fontSize = 11.sp, color = color)
                                   if (mine) Text(if (m.st == 0L) " \u2713" else " \u2713\u2713", fontSize = 11.sp,
-                                      color = if (m.st >= 2) Color(0xFF34B7F1) else color)
+                                      color = if (m.st == 2L) Color(0xFF34B7F1) else color)
                               }
                           }
                           Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2983,7 +3004,9 @@ jobs:
                   db.document("users/$me").set(data, SetOptions.merge())
                   db.document("card/$me/f/seen").set(data)
               }
-              override fun onResume() { super.onResume(); visible = true; resumes++; ping(false); saveToken() }
+              private val beat = android.os.Handler(android.os.Looper.getMainLooper())
+              private val alive = object : Runnable { override fun run() { ping(false); beat.postDelayed(this, 45000) } }
+              override fun onResume() { super.onResume(); visible = true; resumes++; alive.run(); saveToken() }
               // every time the app opens, this phone takes back the notification token
               fun saveToken() {
                   val me = auth.uid ?: return
@@ -2991,7 +3014,7 @@ jobs:
                       .addOnSuccessListener { db.document("tokens/$me").set(mapOf("t" to it)).addOnFailureListener { e -> toast("Notification token not saved: " + e.message) } }
                       .addOnFailureListener { toast("Notification token error: " + it.message) }
               }
-              override fun onPause() { ping(true); visible = false; super.onPause() }
+              override fun onPause() { beat.removeCallbacks(alive); ping(true); visible = false; super.onPause() }
               override fun onCreate(s: Bundle?) {
                   super.onCreate(s)
                   green = Color(getSharedPreferences("look", 0).getLong("accent", 0xFF1DA857))
@@ -3204,6 +3227,9 @@ jobs:
               it.document.getString("from") != me && System.currentTimeMillis() - (it.document.getTimestamp("at")?.toDate()?.time ?: 0L) < 60000 }) chime(true)
               first = false
               }
+              // delivered: this phone has received the message
+              if (q != null && !q.metadata.isFromCache) q.documents.filter { it.getString("to") == me && it.getLong("st") == 0L && !it.metadata.hasPendingWrites() }
+              .forEach { it.reference.update("st", 1) }
                           msgs = q?.documents?.map {
                               val text = it.getString("text").orEmpty().ifEmpty {
                                   when {
@@ -3301,7 +3327,7 @@ jobs:
                       var adding by remember { mutableStateOf(false) }
                       var creating by remember { mutableStateOf(false) }
                       var code by remember { mutableStateOf("") }
-                      fun unread(p: String) = msgs.count { it.from == p && !it.g && it.st == 0L }
+                      fun unread(p: String) = msgs.count { it.from == p && !it.g && it.st < 2L }
                       val shown = people.filter {
                           title(it).contains(search, true) &&
                               if (tab == "Community") groups[it]?.type == "community"
@@ -3319,7 +3345,7 @@ jobs:
                                       DropdownMenuItem({ Text("Starred") }, { menu = false; starred = true })
                                       DropdownMenuItem({ Text("Read all") }, {
                                           menu = false
-                                          msgs.filter { it.to == me && it.st == 0L }.forEach { db.document("messages/${it.id}").update("st", if (noReceipt) 1 else 2) }
+                                          msgs.filter { it.to == me && it.st < 2L }.forEach { db.document("messages/${it.id}").update("st", if (noReceipt) 3 else 2) }
                                       })
                                       DropdownMenuItem({ Text("Settings") }, { menu = false; settings = true })
                                       if (Build.VERSION.SDK_INT >= 34) DropdownMenuItem({ Text("Full-screen calls") }, {
@@ -3423,7 +3449,7 @@ jobs:
                                               }
                                               Row {
                                                   if (last != null && last.from == me && !last.g)
-                                                      Text(if (last.st == 0L) "\u2713 " else "\u2713\u2713 ", color = if (last.st >= 2) Color(0xFF34B7F1) else Color.Gray)
+                                                      Text(if (last.st == 0L) "\u2713 " else "\u2713\u2713 ", color = if (last.st == 2L) Color(0xFF34B7F1) else Color.Gray)
                                                   Text(last?.text.orEmpty(), Modifier.weight(1f), color = Color.Gray, maxLines = 1)
                                                   if (unread(p) > 0) Text("${unread(p)}", color = green, fontWeight = FontWeight.Bold)
                                               }
@@ -3514,8 +3540,8 @@ jobs:
                       BackHandler { chat = null; input = "" }
                       val thread = msgs.filter { other(it) == open }
                       LaunchedEffect(thread) {
-                          if (visible) thread.filter { it.to == me && it.st < if (noReceipt) 1 else 2 }.forEach {
-                              db.document("messages/${it.id}").update("st", if (noReceipt) 1 else 2)
+                          if (visible) thread.filter { it.to == me && it.st < 2 }.forEach {
+                              db.document("messages/${it.id}").update("st", if (noReceipt) 3 else 2)
                           }
                       }
                       val group = groups[open]
