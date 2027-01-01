@@ -3222,7 +3222,7 @@ jobs:
                           val offer = d?.getString("offer") ?: return@addSnapshotListener
                           val from = d.getString("from") ?: return@addSnapshotListener
                           val at = d.getTimestamp("at")?.toDate()?.time ?: return@addSnapshotListener
-                          if (d.metadata.isFromCache || d.getString("answer") != null || CallActivity.active ||
+                          if (!visible || d.metadata.isFromCache || d.getString("answer") != null || CallActivity.active ||
                               System.currentTimeMillis() - at > 60000 || from in noCall) return@addSnapshotListener
                           CallActivity.active = true
                           db.document("pub/$from").get().addOnCompleteListener {
