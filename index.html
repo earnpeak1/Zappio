@@ -164,11 +164,18 @@ const phoneMail=v=>v.replace(/\D/g,'').replace(/^00/,'').replace(/^0(?=3)/,'92')
 function login(){
 app.innerHTML=`<form class="auth"><h1>Zappio</h1><input id="id" placeholder="Phone number or email" autocomplete="username" required><input id="pw" type="password" placeholder="Password (6 or more)" minlength="6" required><button class="neon">Log in</button><button type="button" id="new">Create account</button>${window.ZappioNative?'':'<button type="button" id="gg">Continue with Google</button>'}<button type="button" id="fg">Forgot password?</button></form>`;
 const cred=()=>{const v=$('#id').value.trim();if(v.includes('@'))return[v,$('#pw').value];const m=phoneMail(v);if(m.split('@')[0].length<10)throw new Error('Enter a valid phone number or email');return[m,$('#pw').value]};
-const run=async how=>{if(!$('form').reportValidity())return;try{await auth[how](...cred())}catch(x){alert(x.code==='auth/email-already-in-use'?'Account already exists. Tap Log in':/wrong-password|user-not-found|invalid-credential|invalid-login/.test(x.code+x.message)?'Wrong number/email or password':x.message)}};
+const run=async how=>{if(!$('form').reportValidity())return;try{const c=cred();try{await auth[how](...c)}catch(x){const m=how==='signInWithEmailAndPassword'&&c[0].endsWith('@phone.zappio.app')&&await api({plogin:c[0].split('@')[0],password:c[1]});if(!m||!m.email)throw x;await auth[how](m.email,c[1])}}catch(x){alert(x.code==='auth/email-already-in-use'?'Account already exists. Tap Log in':/wrong-password|user-not-found|invalid-credential|invalid-login/.test(x.code+x.message)?'Wrong number/email or password':x.message)}};
 $('form').onsubmit=e=>{e.preventDefault();run('signInWithEmailAndPassword')};
 $('#new').onclick=()=>run('createUserWithEmailAndPassword');
 if($('#gg'))$('#gg').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(fail);
 $('#fg').onclick=()=>{const v=$('#id').value.trim();if(!v.includes('@'))return alert('Reset works only for email accounts. Type your email first');auth.sendPasswordResetEmail(v).then(()=>alert('Reset email sent')).catch(fail)}}
+async function api(body,u){try{const h={'Content-Type':'application/json'};if(u)h.Authorization='Bearer '+await u.getIdToken();const r=await fetch('https://zappio-push.vercel.app/api/notify',{method:'POST',headers:h,body:JSON.stringify(body)});return{...await r.json(),code:r.status}}catch(e){return{code:0}}}
+async function gate(u){const k='z_tfa_'+u.uid,s=await api({tfa:'status',token:localStorage[k]||''},u);if(auth.currentUser?.uid!==u.uid)return false;if(s.code===200&&(!s.on||s.ok))return true;
+app.innerHTML=`<form class="auth"><h1>Two-step verification</h1>${s.code===200?'<input id="tp" type="password" placeholder="2-step password" required><label><input type="checkbox" id="tt"> This is a trusted device</label><button class="neon">Next</button><button type="button" id="tf">Forgot 2-step password?</button>':'<p>Could not check. Check your internet.</p>'}<button type="button" id="tr">Check again</button><button type="button" id="to">Log out</button></form>`;
+$('#tr').onclick=()=>enter(u);$('#to').onclick=()=>auth.signOut();
+if(s.code===200){$('form').onsubmit=async e=>{e.preventDefault();const r=await api({tfa:'check',pass:$('#tp').value},u);if(r.code!==200)return alert(r.error||'Try again');localStorage[k]=r.token;localStorage[k+'t']=$('#tt').checked?'1':'';enter(u)};
+$('#tf').onclick=()=>auth.sendSignInLinkToEmail(u.email,{url:'https://zappio-push.vercel.app/api/notify?reset='+u.uid,handleCodeInApp:true}).then(()=>alert('Link sent to '+u.email)).catch(fail)}
+return false}
 function profileSetup(){
 let dp='';
 app.innerHTML=`<form class="auth"><h1>Your profile</h1><span id="pv"></span>${file('sdp','Add photo (optional)')}<input id="sn" placeholder="Your name" maxlength="30" required><button class="neon">Continue</button></form>`;
@@ -377,7 +384,7 @@ app.querySelectorAll('[data-k]').forEach(c=>c.onchange=()=>{my[c.dataset.k]=c.ch
 (my.blocked||[]).forEach(i=>on('u'+i,()=>mine().update({blocked:FV.arrayRemove(i)}).then(()=>{my.blocked=my.blocked.filter(x=>x!==i);page('privacy')}).catch(fail)));
 on('ve',()=>u.sendEmailVerification().then(()=>alert('Email sent')).catch(fail));
 on('rp',()=>auth.sendPasswordResetEmail(u.email).then(()=>alert('Email sent')).catch(fail));
-on('out',()=>Promise.allSettled([mine().update({away:true}),db.collection('tokens').doc(me).delete()]).then(()=>auth.signOut()));
+on('out',()=>(localStorage['z_tfa_'+me+'t']||delete localStorage['z_tfa_'+me],Promise.allSettled([mine().update({away:true}),db.collection('tokens').doc(me).delete()]).then(()=>auth.signOut())));
 on('nt',()=>window.Notification&&Notification.requestPermission().then(()=>page('notifications')));
 on('ex',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([msgs.map(m=>`${fmt(m.time)} | ${users[m.from]?.name||'User'}: ${m.text||'[photo]'}`).join('\n')],{type:'text/plain'}));a.download='zappio-chats.txt';a.click()});
 on('bs',()=>{const ids=[...app.querySelectorAll('main input:checked')].map(c=>c.value),text=$('#bt').value.trim();if(!ids.length||!text)return alert('Pick people and write a message');Promise.all(ids.map(id=>db.collection('messages').add({p:[me,id],from:me,to:id,text,img:'',st:0,at:FV.serverTimestamp()}))).then(()=>{alert('Broadcast sent');shell()}).catch(()=>alert('Some messages were not sent'))})}
@@ -468,6 +475,7 @@ db.collection('calls').doc(me).onSnapshot(incoming,fail)]}
 document.addEventListener('visibilitychange',()=>{ping();if(document.hidden){setAct(null);if(rec&&!rec.locked)rec.stop(false)}if(!document.hidden)thread()});
 async function enter(u){unsub.forEach(f=>f());unsub=[];Object.values(watched).flat().forEach(f=>f());watched={};sent={};turn=null;G={};stats={};clearInterval(beat);hang();rec?.stop(false);stopVoice();myAct=null;actAt={};users={};msgs=[];my={};open=null;shown=null;me=u?.uid;
 if(!u)return login();
+if(!(await gate(u)))return;
 const uid=me,key='z_me_'+me;let c=null;try{c=JSON.parse(localStorage[key])}catch(e){}
 const load=async()=>{const d=(await mine().get()).data();if(me!==uid)return;if(!d?.name&&!u.displayName){profileSetup();return false}
 if(newName||!d?.name)await mine().set({name:newName||u.displayName||(u.email||'User').split('@')[0]},{merge:true});newName='';ping();
