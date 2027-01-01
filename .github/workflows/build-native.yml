@@ -1,5 +1,7 @@
 name: Build Zappio Native (Kotlin)
 on: workflow_dispatch
+permissions:
+  contents: write
 
 jobs:
   apk:
@@ -86,7 +88,7 @@ jobs:
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <application android:label="Zappio" android:icon="@drawable/ic_app">
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
-                android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.Material.NoActionBar">
+                android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.Material.Light.NoActionBar">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
@@ -614,6 +616,10 @@ jobs:
           import androidx.compose.ui.Alignment
           import androidx.compose.ui.Modifier
           import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.layout.ContentScale
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.foundation.shape.CircleShape
           import androidx.compose.ui.text.input.PasswordVisualTransformation
           import androidx.compose.ui.unit.dp
           import androidx.compose.ui.unit.sp
@@ -631,7 +637,8 @@ jobs:
 
           val auth get() = FirebaseAuth.getInstance()
           val db get() = FirebaseFirestore.getInstance()
-          val green = Color(0xFF1DFF6A)
+          val green = Color(0xFF1DA857)
+          val soft = Color(0xFFF0F2F5)
 
           class MainActivity : ComponentActivity() {
               companion object { var visible = false }
@@ -639,10 +646,12 @@ jobs:
               override fun onPause() { visible = false; super.onPause() }
               override fun onCreate(s: Bundle?) {
                   super.onCreate(s)
+                  window.statusBarColor = android.graphics.Color.WHITE
+                  window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                   if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
                   setContent {
-                      MaterialTheme(colorScheme = darkColorScheme(primary = green, onPrimary = Color.Black, background = Color.Black)) {
-                          Surface(Modifier.fillMaxSize(), color = Color.Black) {
+                      MaterialTheme(colorScheme = lightColorScheme(primary = green, onPrimary = Color.White, background = Color.White, surface = Color.White)) {
+                          Surface(Modifier.fillMaxSize(), color = Color.White) {
                               var me by remember { mutableStateOf(auth.uid) }
                               DisposableEffect(Unit) {
                                   val l = FirebaseAuth.AuthStateListener { me = it.uid }
@@ -654,6 +663,22 @@ jobs:
                           }
                       }
                   }
+              }
+
+              @Composable
+              fun Avatar(dp: String, name: String) {
+                  val pic = remember(dp) { if (dp.startsWith("data:")) bitmap(dp) else null }
+                  Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFFD3F0DC)), Alignment.Center) {
+                      if (pic != null) Image(pic.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                      else Text(name.take(1).uppercase(), color = green, fontSize = 22.sp)
+                  }
+              }
+
+              fun whenText(at: Long): String {
+                  if (at == 0L) return ""
+                  if (android.text.format.DateUtils.isToday(at)) return java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(at)
+                  if (android.text.format.DateUtils.isToday(at + 86400000)) return "Yesterday"
+                  return java.text.SimpleDateFormat("d/M/yy", java.util.Locale.US).format(at)
               }
 
               fun toast(t: String?) = Toast.makeText(this, t ?: "Error", Toast.LENGTH_LONG).show()
@@ -692,6 +717,7 @@ jobs:
                   var myCode by remember { mutableStateOf("") }
                   var noReceipt by remember { mutableStateOf(false) }
                   val names = remember { mutableStateMapOf<String, String>() }
+                  val dps = remember { mutableStateMapOf<String, String>() }
                   var chat by remember { mutableStateOf<String?>(null) }
                   var groups by remember { mutableStateOf(mapOf<String, Group>()) }
                   var input by remember { mutableStateOf("") }
@@ -754,7 +780,7 @@ jobs:
                       .sortedByDescending { p -> msgs.lastOrNull { other(it) == p }?.at ?: 0L }
                   LaunchedEffect(people) {
                       people.filter { it !in names && it !in groups }.forEach { p ->
-                          db.document("pub/$p").get().addOnSuccessListener { names[p] = it.getString("name") ?: "User" }
+                          db.document("pub/$p").get().addOnSuccessListener { names[p] = it.getString("name") ?: "User"; dps[p] = it.getString("dp").orEmpty() }
                       }
                   }
 
@@ -775,78 +801,128 @@ jobs:
 
                   val open = chat
                   if (open == null) {
+                      var search by remember { mutableStateOf("") }
+                      var filter by remember { mutableStateOf("All") }
+                      var tab by remember { mutableStateOf("Chats") }
+                      var menu by remember { mutableStateOf(false) }
+                      var adding by remember { mutableStateOf(false) }
+                      var creating by remember { mutableStateOf(false) }
                       var code by remember { mutableStateOf("") }
-                      Column(Modifier.fillMaxSize().padding(12.dp)) {
-                          Row(verticalAlignment = Alignment.CenterVertically) {
-                              Text("Zappio", Modifier.weight(1f), color = green, fontSize = 28.sp)
-                              TextButton({
-                                  db.document("tokens/$me").delete().addOnCompleteListener { auth.signOut() }
-                              }) { Text("Log out") }
+                      fun unread(p: String) = msgs.count { it.from == p && !it.g && it.st == 0L }
+                      val shown = people.filter {
+                          title(it).contains(search, true) &&
+                              if (tab == "Community") groups[it]?.type == "community"
+                              else groups[it]?.type != "community" && (filter != "Unread" || unread(it) > 0) && (filter != "Groups" || it in groups)
+                      }
+                      Column(Modifier.fillMaxSize()) {
+                          Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                              Text("Zappio", Modifier.weight(1f), color = green, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                              Box {
+                                  TextButton({ menu = true }) { Text("\u22EE", fontSize = 26.sp, color = Color.Black) }
+                                  DropdownMenu(menu, { menu = false }) {
+                                      DropdownMenuItem({ Text("My code: $myCode") }, { menu = false })
+                                      DropdownMenuItem({ Text("New group") }, { menu = false; creating = true })
+                                      if (Build.VERSION.SDK_INT >= 34) DropdownMenuItem({ Text("Full-screen calls") }, {
+                                          menu = false
+                                          startActivity(Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", android.net.Uri.parse("package:$packageName")))
+                                      })
+                                      DropdownMenuItem({ Text("Log out") }, {
+                                          menu = false
+                                          db.document("tokens/$me").delete().addOnCompleteListener { auth.signOut() }
+                                      })
+                                  }
+                              }
                           }
-                          if (myCode.isNotEmpty()) Text("Your code: $myCode", color = Color.Gray)
-                          Row(verticalAlignment = Alignment.CenterVertically) {
-                              OutlinedTextField(code, { code = it }, Modifier.weight(1f), label = { Text("Add by user code") }, singleLine = true)
+                          TextField(search, { search = it }, Modifier.fillMaxWidth().padding(12.dp), placeholder = { Text("Search") },
+                              singleLine = true, shape = RoundedCornerShape(28.dp),
+                              colors = TextFieldDefaults.colors(focusedContainerColor = soft, unfocusedContainerColor = soft,
+                                  focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
+                          if (tab == "Chats") Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                              listOf("All", "Unread", "Groups").forEach { f ->
+                                  FilterChip(filter == f, { filter = f }, { Text(f) }, shape = RoundedCornerShape(20.dp),
+                                      colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFD3F0DC)))
+                              }
+                          }
+                          Box(Modifier.weight(1f).fillMaxWidth()) {
+                              LazyColumn(Modifier.fillMaxSize()) {
+                                  items(shown, key = { it }) { p ->
+                                      val last = msgs.lastOrNull { other(it) == p }
+                                      Row(Modifier.fillMaxWidth().clickable { chat = p }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                          verticalAlignment = Alignment.CenterVertically) {
+                                          Avatar(dps[p].orEmpty(), title(p))
+                                          Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                              Row {
+                                                  Text(title(p), Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                  Text(whenText(last?.at ?: 0), fontSize = 12.sp, color = Color.Gray)
+                                              }
+                                              Row {
+                                                  if (last != null && last.from == me && !last.g)
+                                                      Text(if (last.st == 0L) "\u2713 " else "\u2713\u2713 ", color = if (last.st >= 2) Color(0xFF34B7F1) else Color.Gray)
+                                                  Text(last?.text.orEmpty(), Modifier.weight(1f), color = Color.Gray, maxLines = 1)
+                                                  if (unread(p) > 0) Text("${unread(p)}", color = green, fontWeight = FontWeight.Bold)
+                                              }
+                                          }
+                                      }
+                                  }
+                              }
+                              FloatingActionButton({ adding = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                                  containerColor = green, contentColor = Color.White) { Text("+", fontSize = 28.sp) }
+                          }
+                          NavigationBar(containerColor = soft) {
+                              listOf("Chats" to "\uD83D\uDCAC", "Community" to "\uD83D\uDC65").forEach { (label, icon) ->
+                                  NavigationBarItem(tab == label, { tab = label }, { Text(icon, fontSize = 20.sp) }, label = { Text(label) })
+                              }
+                          }
+                      }
+                      if (adding) AlertDialog(
+                          onDismissRequest = { adding = false },
+                          title = { Text("New chat") },
+                          text = { OutlinedTextField(code, { code = it }, label = { Text("User code") }, singleLine = true) },
+                          confirmButton = {
                               TextButton({
                                   val c = code.trim().uppercase()
                                   if (c.isNotEmpty() && !c.contains("/")) db.document("codes/$c").get().addOnSuccessListener {
                                       val uid = it.getString("uid")
                                       if (uid == null || uid == me) toast("Code not found") else {
                                           db.document("users/$me").update("contacts", FieldValue.arrayUnion(uid))
-                                          code = ""
+                                          adding = false
                                           chat = uid
                                       }
                                   }.addOnFailureListener { toast(it.message) }
                               }) { Text("Add") }
-                          }
-                          var creating by remember { mutableStateOf(false) }
-                          TextButton({ creating = true }) { Text("New group") }
-                                    if (Build.VERSION.SDK_INT >= 34 && !getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent())
-                                        TextButton({
-                                            startActivity(Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", android.net.Uri.parse("package:$packageName")))
-                                        }) { Text("Allow full-screen calls") }
-                          if (creating) {
-                              var name by remember { mutableStateOf("") }
-                              var picked by remember { mutableStateOf(setOf<String>()) }
-                              AlertDialog(
-                                  onDismissRequest = { creating = false },
-                                  title = { Text("New group") },
-                                  text = {
-                                      Column {
-                                          OutlinedTextField(name, { name = it.take(30) }, label = { Text("Group name") }, singleLine = true)
-                                          LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                                              items(people.filter { it !in groups }) { p ->
-                                                  Row(Modifier.fillMaxWidth().clickable { picked = if (p in picked) picked - p else picked + p },
-                                                      verticalAlignment = Alignment.CenterVertically) {
-                                                      Checkbox(p in picked, null)
-                                                      Text(title(p), Modifier.padding(12.dp))
-                                                  }
+                          },
+                          dismissButton = { TextButton({ adding = false; creating = true }) { Text("New group") } })
+                      if (creating) {
+                          var name by remember { mutableStateOf("") }
+                          var picked by remember { mutableStateOf(setOf<String>()) }
+                          AlertDialog(
+                              onDismissRequest = { creating = false },
+                              title = { Text("New group") },
+                              text = {
+                                  Column {
+                                      OutlinedTextField(name, { name = it.take(30) }, label = { Text("Group name") }, singleLine = true)
+                                      LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                                          items(people.filter { it !in groups }) { p ->
+                                              Row(Modifier.fillMaxWidth().clickable { picked = if (p in picked) picked - p else picked + p },
+                                                  verticalAlignment = Alignment.CenterVertically) {
+                                                  Checkbox(p in picked, null)
+                                                  Text(title(p), Modifier.padding(12.dp))
                                               }
                                           }
                                       }
-                                  },
-                                  confirmButton = {
-                                      TextButton({
-                                          if (name.isNotBlank() && picked.isNotEmpty()) {
-                                              db.collection("groups").add(mapOf("name" to name.trim(), "type" to "group",
-                                                  "owner" to me, "members" to listOf(me) + picked))
-                                                  .addOnFailureListener { toast(it.message) }
-                                              creating = false
-                                          } else toast("Enter a name and pick members")
-                                      }) { Text("Create") }
-                                  },
-                                  dismissButton = { TextButton({ creating = false }) { Text("Cancel") } })
-                          }
-                          LazyColumn {
-                              items(people) { p ->
-                                  val last = msgs.lastOrNull { other(it) == p }
-                                  val unread = msgs.count { it.from == p && it.st == 0L }
-                                  Column(Modifier.fillMaxWidth().clickable { chat = p }.padding(vertical = 12.dp)) {
-                                      Text(title(p) + if (unread > 0) "  ($unread)" else "", fontSize = 18.sp)
-                                      Text(last?.text.orEmpty(), color = Color.Gray, maxLines = 1)
                                   }
-                                  HorizontalDivider(color = Color(0xFF163022))
-                              }
-                          }
+                              },
+                              confirmButton = {
+                                  TextButton({
+                                      if (name.isNotBlank() && picked.isNotEmpty()) {
+                                          db.collection("groups").add(mapOf("name" to name.trim(), "type" to "group",
+                                              "owner" to me, "members" to listOf(me) + picked))
+                                              .addOnFailureListener { toast(it.message) }
+                                          creating = false
+                                      } else toast("Enter a name and pick members")
+                                  }) { Text("Create") }
+                              },
+                              dismissButton = { TextButton({ creating = false }) { Text("Cancel") } })
                       }
                   } else {
                       BackHandler { chat = null; input = "" }
@@ -894,13 +970,13 @@ jobs:
                                   val mine = m.from == me
                                   Box(Modifier.fillMaxWidth().padding(vertical = 3.dp), if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
                                       Column(Modifier.widthIn(max = 280.dp)
-                                          .background(Color(if (mine) 0xFF005C4B else 0xFF202C33), RoundedCornerShape(12.dp)).padding(10.dp)) {
+                                          .background(Color(if (mine) 0xFFD9FDD3 else 0xFFF0F2F5), RoundedCornerShape(12.dp)).padding(10.dp)) {
                                           if (m.g && !mine) Text(m.n, color = green, fontSize = 12.sp)
                                           val pic = remember(m.id, m.img) { if (m.once || m.img.isEmpty()) null else bitmap(m.img) }
                                           if (pic != null) Image(pic.asImageBitmap(), "Photo", Modifier.fillMaxWidth())
                                           if (m.aud.isNotEmpty() && !m.once) TextButton({ voice.play(m.id, m.aud) }) { Text("Play voice (${m.dur}s)") }
-                                          else if (pic == null || m.text != "Photo") Text(m.text, color = Color.White)
-                                          if (mine) Text(if (m.st >= 2) "Read" else "Sent", fontSize = 11.sp, color = Color.LightGray)
+                                          else if (pic == null || m.text != "Photo") Text(m.text, color = Color.Black)
+                                          if (mine) Text(if (m.st >= 2) "Read" else "Sent", fontSize = 11.sp, color = Color.Gray)
                                       }
                                   }
                               }
@@ -965,3 +1041,11 @@ jobs:
         with:
           name: Zappio-Native-APK
           path: native/app/build/outputs/apk/release/app-release.apk
+
+      # Pre-release: the old app's "releases/latest" update check ignores it
+      - name: Direct APK link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp native/app/build/outputs/apk/release/app-release.apk Zappio-Native.apk
+          gh release create "native-test-$GITHUB_RUN_NUMBER" Zappio-Native.apk --title "Native test $GITHUB_RUN_NUMBER" --notes "Test build" --prerelease --latest=false
