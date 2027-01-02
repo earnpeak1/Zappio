@@ -2339,11 +2339,11 @@ jobs:
                       val title = d.getString("name") ?: "Group"
                       val community = d.getString("type") == "community"
                       val pic = remember(d.getString("dp")) { d.getString("dp")?.let { bitmap(it) } }
-        Box(Modifier.size(120.dp).panel(60).clickable(enabled = admin) { pickDp.launch("image/*") }, Alignment.Center) {
+                  Box(Modifier.size(120.dp).panel(60).clickable(enabled = admin) { pickDp.launch("image/*") }, Alignment.Center) {
             if (pic != null) androidx.compose.foundation.Image(pic.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
             else Text(title.take(1).uppercase(), fontSize = 44.sp, color = green)
-        }
-        if (admin) Text("Tap photo to change", Modifier.padding(top = 4.dp), fontSize = 11.sp, color = Color.Gray)
+          }
+                  if (admin) Text("Tap photo to change", Modifier.padding(top = 4.dp), fontSize = 11.sp, color = Color.Gray)
                       Text(title, Modifier.padding(top = 14.dp), fontSize = 24.sp, color = Fg)
                       Text((if (community) "Community" else "Group") + " \u00B7 ${shown.size} members", Modifier.padding(6.dp), fontSize = 13.sp, color = Color.Gray)
                       val desc = d.getString("desc").orEmpty()
