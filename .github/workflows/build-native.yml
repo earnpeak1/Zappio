@@ -110,6 +110,7 @@ jobs:
                 </intent-filter>
               </activity>
               <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone|camera"/>
+                        <activity android:name=".GroupCallActivity" android:exported="false" android:launchMode="singleTask" android:theme="@android:style/Theme.Material.NoActionBar"/>
                         <activity android:name=".CallActivity" android:supportsPictureInPicture="true" android:theme="@android:style/Theme.Material.NoActionBar" android:exported="false" android:launchMode="singleTask" android:taskAffinity=".call"
                 android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
               <service android:name=".UpdateService" android:exported="false" android:foregroundServiceType="dataSync"/>
@@ -799,9 +800,219 @@ jobs:
               }
           }
           EOF
+          cat > app/src/main/java/com/zappio/app/GroupCall.kt <<'EOF'
+          package com.zappio.app
+
+          import android.content.Intent
+          import android.os.Bundle
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.platform.LocalContext
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import com.google.firebase.auth.FirebaseAuth
+          import com.google.firebase.firestore.FirebaseFirestore
+          import com.google.firebase.firestore.ListenerRegistration
+          import org.json.JSONObject
+          import org.webrtc.*
+          import java.net.HttpURLConnection
+          import java.net.URL
+
+          @Composable
+          fun GroupCallBar(me: String, gid: String, started: () -> Unit) {
+              val context = LocalContext.current
+              var live by remember { mutableStateOf(false) }
+              var admin by remember { mutableStateOf(false) }
+              DisposableEffect(gid) {
+                  val db = FirebaseFirestore.getInstance()
+                  val a = db.document("gcalls/$gid").addSnapshotListener { d, _ -> live = d?.getBoolean("live") == true }
+                  val b = db.document("groups/$gid").addSnapshotListener { d, _ ->
+                      admin = d?.getString("owner") == me || (d?.get("admins") as? List<*>)?.contains(me) == true
+                  }
+                  onDispose { a.remove(); b.remove() }
+              }
+              fun open() = context.startActivity(Intent(context, GroupCallActivity::class.java).putExtra("gid", gid))
+              if (live) Button({ open() }, Modifier.fillMaxWidth().padding(12.dp, 4.dp)) { Text("Join group voice call") }
+              else if (admin) TextButton({
+                  FirebaseFirestore.getInstance().document("gcalls/$gid").set(mapOf("live" to true, "by" to me, "at" to System.currentTimeMillis()))
+                      .addOnSuccessListener { started(); open() }
+                      .addOnFailureListener { android.widget.Toast.makeText(context, "Call not started: " + it.message, android.widget.Toast.LENGTH_LONG).show() }
+              }, Modifier.fillMaxWidth()) { Text("Start group voice call") }
+          }
+
+          class GroupCallActivity : ComponentActivity() {
+              private val db get() = FirebaseFirestore.getInstance()
+              private val me get() = FirebaseAuth.getInstance().uid.orEmpty()
+              private var gid = ""
+              private var joined = 0L
+              private var factory: PeerConnectionFactory? = null
+              private var track: AudioTrack? = null
+              private var ice = listOf<PeerConnection.IceServer>()
+              private val peers = mutableMapOf<String, PeerConnection>()
+              private val stamps = mutableMapOf<String, String>()
+              private val watches = mutableMapOf<String, ListenerRegistration>()
+              private val main = mutableListOf<ListenerRegistration>()
+              private var count by mutableStateOf(1)
+              private var muted by mutableStateOf(false)
+              private var owner by mutableStateOf(false)
+              private var note by mutableStateOf("Connecting")
+
+              override fun onCreate(state: Bundle?) {
+                  super.onCreate(state)
+                  gid = intent.getStringExtra("gid") ?: return finish()
+                  window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                  setContent {
+                      Column(Modifier.fillMaxSize().background(Color(0xFF0B0D12)), Arrangement.Center, Alignment.CenterHorizontally) {
+                          Text("Group voice call", color = Color(0xFFD4AF37), fontSize = 24.sp)
+                          Text("$note \u00B7 $count in call", Modifier.padding(16.dp), color = Color.White)
+                          Button({ muted = !muted; track?.setEnabled(!muted) }) { Text(if (muted) "Unmute" else "Mute") }
+                          Button({ finish() }, Modifier.padding(12.dp)) { Text("Leave") }
+                          if (owner) TextButton({ db.document("gcalls/$gid").update("live", false); finish() }) { Text("End call for everyone", color = Color(0xFFFB7185)) }
+                      }
+                  }
+                  val ask = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) prepare() else finish() }
+                  ask.launch("android.permission.RECORD_AUDIO")
+              }
+
+              private fun prepare() {
+                  FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.addOnSuccessListener { t ->
+                      Thread {
+                          var turn: JSONObject? = null
+                          try {
+                              val c = URL("https://zappio-push.vercel.app/api/notify").openConnection() as HttpURLConnection
+                              c.connectTimeout = 4000
+                              c.readTimeout = 4000
+                              c.requestMethod = "POST"
+                              c.doOutput = true
+                              c.setRequestProperty("Content-Type", "application/json")
+                              c.setRequestProperty("Authorization", "Bearer ${t.token}")
+                              c.outputStream.use { it.write("{\"ice\":true}".toByteArray()) }
+                              turn = JSONObject(c.inputStream.bufferedReader().readText())
+                          } catch (e: Exception) { }
+                          runOnUiThread { if (!isFinishing) join(turn) }
+                      }.start()
+                  }
+              }
+
+              private fun join(turn: JSONObject?) {
+                  val list = mutableListOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
+                  if (turn != null && turn.has("username")) list.add(PeerConnection.IceServer.builder(listOf(
+                      "turn:global.relay.metered.ca:80", "turns:global.relay.metered.ca:443?transport=tcp"))
+                      .setUsername(turn.getString("username")).setPassword(turn.getString("credential")).createIceServer())
+                  ice = list
+                  PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(applicationContext).createInitializationOptions())
+                  val f = PeerConnectionFactory.builder().createPeerConnectionFactory()
+                  factory = f
+                  track = f.createAudioTrack("mic", f.createAudioSource(MediaConstraints()))
+                  (getSystemService(AUDIO_SERVICE) as android.media.AudioManager).apply {
+                      mode = android.media.AudioManager.MODE_IN_COMMUNICATION
+                      isSpeakerphoneOn = true
+                  }
+                  val room = db.document("gcalls/$gid")
+                  room.collection("in").get().addOnSuccessListener { now ->
+                      if (isFinishing) return@addOnSuccessListener
+                      if (now.documents.count { it.id != me } >= 6) { note = "Call is full (6 people)"; return@addOnSuccessListener }
+                      joined = System.currentTimeMillis()
+                      room.collection("in").document(me).set(mapOf("at" to joined))
+                      note = "In call"
+                      main.add(room.addSnapshotListener { d, _ ->
+                          owner = d?.getString("by") == me
+                          if (d != null && d.getBoolean("live") != true) finish()
+                      })
+                      main.add(room.collection("in").addSnapshotListener { q, _ ->
+                          val there = q?.documents.orEmpty().filter { it.id != me }.associate { it.id to (it.getLong("at") ?: 0L) }
+                          count = there.size + 1
+                          (peers.keys - there.keys).toList().forEach { drop(it) }
+                          there.forEach { (u, at) -> link(u, at) }
+                      })
+                  }.addOnFailureListener { note = "Could not join: " + it.message }
+              }
+
+              private fun drop(u: String) {
+                  watches.remove(u)?.remove()
+                  stamps.remove(u)
+                  peers.remove(u)?.dispose()
+              }
+
+              // the smaller id sends the offer, the other one answers
+              private fun link(u: String, at: Long) {
+                  val caller = me < u
+                  val stamp = if (caller) "$joined-$at" else "$at-$joined"
+                  if (stamps[u] == stamp) return
+                  drop(u)
+                  stamps[u] = stamp
+                  val doc = db.document("gcalls/$gid/sig/" + if (caller) "${me}_$u" else "${u}_$me")
+                  var sent = false
+                  var pc: PeerConnection? = null
+                  fun send() {
+                      val d = pc?.localDescription ?: return
+                      if (sent) return
+                      sent = true
+                      if (caller) doc.set(mapOf("k" to stamp, "offer" to d.description)) else doc.update("answer", d.description)
+                  }
+                  val config = PeerConnection.RTCConfiguration(ice)
+                  config.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+                  pc = factory?.createPeerConnection(config, object : PeerConnection.Observer {
+                      override fun onIceGatheringChange(s: PeerConnection.IceGatheringState?) {
+                          if (s == PeerConnection.IceGatheringState.COMPLETE) runOnUiThread { send() }
+                      }
+                      override fun onIceCandidate(c: IceCandidate?) {}
+                      override fun onIceCandidatesRemoved(c: Array<out IceCandidate>?) {}
+                      override fun onSignalingChange(s: PeerConnection.SignalingState?) {}
+                      override fun onIceConnectionChange(s: PeerConnection.IceConnectionState?) {}
+                      override fun onIceConnectionReceivingChange(r: Boolean) {}
+                      override fun onAddStream(m: MediaStream?) {}
+                      override fun onRemoveStream(m: MediaStream?) {}
+                      override fun onDataChannel(c: DataChannel?) {}
+                      override fun onRenegotiationNeeded() {}
+                  })
+                  val p = pc ?: return
+                  peers[u] = p
+                  track?.let { p.addTrack(it, listOf("zappio")) }
+                  fun local() = window.decorView.postDelayed({ if (peers[u] === p) send() }, 3000)
+                  if (caller) p.createOffer(sdp { d -> d?.let { p.setLocalDescription(sdp { local() }, it) } }, MediaConstraints())
+                  watches[u] = doc.addSnapshotListener { d, _ ->
+                      if (d == null || d.getString("k") != stamp || peers[u] !== p) return@addSnapshotListener
+                      val other = d.getString(if (caller) "answer" else "offer") ?: return@addSnapshotListener
+                      if (p.remoteDescription != null) return@addSnapshotListener
+                      val type = if (caller) SessionDescription.Type.ANSWER else SessionDescription.Type.OFFER
+                      p.setRemoteDescription(sdp {
+                          if (!caller) p.createAnswer(sdp { a -> a?.let { p.setLocalDescription(sdp { local() }, it) } }, MediaConstraints())
+                      }, SessionDescription(type, other))
+                  }
+              }
+
+              private fun sdp(done: (SessionDescription?) -> Unit) = object : SdpObserver {
+                  override fun onCreateSuccess(d: SessionDescription?) { runOnUiThread { done(d) } }
+                  override fun onSetSuccess() { runOnUiThread { done(null) } }
+                  override fun onCreateFailure(e: String?) {}
+                  override fun onSetFailure(e: String?) {}
+              }
+
+              override fun onDestroy() {
+                  main.forEach { it.remove() }
+                  peers.keys.toList().forEach { drop(it) }
+                  if (joined > 0) db.document("gcalls/$gid/in/$me").delete()
+                  factory?.dispose()
+                  (getSystemService(AUDIO_SERVICE) as android.media.AudioManager).mode = android.media.AudioManager.MODE_NORMAL
+                  super.onDestroy()
+              }
+          }
+          EOF
           cat > app/src/main/java/com/zappio/app/Status.kt <<'EOF'
           package com.zappio.app
 
+          import androidx.compose.foundation.gestures.detectTapGestures
+          import androidx.compose.ui.input.pointer.pointerInput
+          import android.net.Uri
           import android.graphics.Bitmap
           import android.graphics.Canvas
           import android.graphics.Paint
@@ -946,6 +1157,19 @@ jobs:
                       runOnUiThread { if (data == null) toast("Photo could not be added") else post(mapOf("src" to data)) }
                   }.start()
               }
+              val film = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                  if (uri != null) {
+                      val ms = try {
+                          val r = android.media.MediaMetadataRetriever()
+                          r.setDataSource(this, uri)
+                          val d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                          r.release()
+                          d
+                      } catch (e: Exception) { 0L }
+                      if (ms <= 0L || ms > 121000L) toast("Video must be 2 minutes or less")
+                      else sendVideo(uri) { sent -> post(mapOf("kind" to "video", "media" to (sent["vid"] ?: ""))) }
+                  }
+              }
               val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
                   if (ok) recording = voice.record() else toast("Microphone permission needed")
               }
@@ -996,6 +1220,7 @@ jobs:
                               }
                           } } },
                           confirmButton = { TextButton({ hiding = false }) { Text("Done") } })
+                      SmallFloatingActionButton({ film.launch("video/*") }, containerColor = Panel, contentColor = Fg) { Text("Video", Modifier.padding(6.dp)) }
                       SmallFloatingActionButton({ writing = true }, containerColor = Panel, contentColor = green) { Text("Aa") }
                       SmallFloatingActionButton({ gallery.launch("image/*") }, containerColor = Panel, contentColor = Fg) { Text("Photo", Modifier.padding(6.dp)) }
                       FloatingActionButton({
@@ -1013,12 +1238,35 @@ jobs:
               val story = id?.let { stories[it]?.getOrNull(index) }
               if (id != null && story != null) Dialog({ viewing = null }, DialogProperties(usePlatformDefaultWidth = false)) {
                   fun next() { if (index + 1 < (stories[id]?.size ?: 0)) index++ else viewing = null }
-                  Box(Modifier.fillMaxSize().background(C.Black).clickable { next() }, Alignment.Center) {
+                  var answer by remember(story.id) { mutableStateOf("") }
+                  Box(Modifier.fillMaxSize().background(C.Black).pointerInput(story.id) {
+                      detectTapGestures { at -> if (at.x > size.width / 3) next() else if (index > 0) index-- }
+                  }, Alignment.Center) {
                       val pic = remember(story.id) { if (story.src.startsWith("data:")) bitmap(story.src) else null }
                       if (pic != null) Image(pic.asImageBitmap(), "Status", Modifier.fillMaxSize())
+                      else if (story.kind == "video") androidx.compose.runtime.key(story.id) {
+                          androidx.compose.ui.viewinterop.AndroidView({ ctx -> android.widget.VideoView(ctx).apply {
+                              setVideoURI(Uri.parse(story.media))
+                              setOnPreparedListener { start() }
+                              setOnCompletionListener { next() }
+                          } }, Modifier.fillMaxWidth())
+                      }
                       else if (story.kind == "audio") Button({ voice.play(story.id, story.media) }) { Text("Play voice status") }
                       else Text("This status type is not supported yet", color = C.White)
                       Text((names[id] ?: "My status") + "  " + time(story.at), Modifier.align(Alignment.TopStart).padding(16.dp), color = C.White)
+                      if (id != me) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(C.Black).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                          OutlinedTextField(answer, { answer = it }, Modifier.weight(1f), placeholder = { Text("Reply") },
+                              colors = OutlinedTextFieldDefaults.colors(focusedTextColor = C.White, unfocusedTextColor = C.White))
+                          TextButton({
+                              if (answer.isNotBlank()) {
+                                  val ref = db.collection("messages").document()
+                                  ref.set(mapOf("p" to listOf(me, id), "from" to me, "to" to id, "text" to "Status reply: " + answer.trim(), "img" to "",
+                                      "st" to 0, "at" to FieldValue.serverTimestamp()))
+                                      .addOnSuccessListener { notifyServer(ref.id); toast("Reply sent") }.addOnFailureListener { toast(it.message) }
+                                  viewing = null
+                              }
+                          }) { Text("Send", color = green) }
+                      }
                   }
               }
           }
@@ -1159,7 +1407,7 @@ jobs:
                               val heads = mapOf("account" to "Account", "privacy" to "Privacy", "chats" to "Chats",
                                   "storage" to "Storage and data", "appearance" to "Appearance", "chattheme" to "Default chat theme", "profile" to "Profile", "broadcast" to "New broadcast", "notifications" to "Notifications", "help" to "Help", "lists" to "Lists")
                               Row(verticalAlignment = Alignment.CenterVertically) {
-                                  TextButton({ stack = stack.dropLast(1) }) { Text("\u2190", fontSize = 26.sp, color = Fg) }
+                                  TextButton({ stack = stack.dropLast(1) }) { Text("<", fontSize = 24.sp, color = Fg) }
                                   Text(heads[top] ?: nameOf(top.removePrefix("who:")), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Fg)
                               }
                               HorizontalDivider()
@@ -1849,6 +2097,7 @@ jobs:
                           }
                       }
                   }
+                  if (isGroup) GroupCallBar(me, peer) { sendTo(peer, mapOf("text" to "\uD83D\uDCDE Group voice call started. Open this chat to join.")) }
                   val newest = thread.lastOrNull()
                   LaunchedEffect(newest?.id) {
                       if (newest != null && (newest.from == me || rows.firstVisibleItemIndex <= 2)) rows.scrollToItem(0)
@@ -2335,7 +2584,7 @@ jobs:
               androidx.compose.ui.window.Dialog(close, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
               Surface(Modifier.fillMaxSize(), color = Ink) {
                   Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                      TextButton(close, Modifier.align(Alignment.Start)) { Text("\u2190", fontSize = 26.sp, color = Fg) }
+                      TextButton(close, Modifier.align(Alignment.Start)) { Text("<", fontSize = 24.sp, color = Fg) }
                       val title = d.getString("name") ?: "Group"
                       val community = d.getString("type") == "community"
                       val pic = remember(d.getString("dp")) { d.getString("dp")?.let { bitmap(it) } }
@@ -2348,8 +2597,37 @@ jobs:
                       Text((if (community) "Community" else "Group") + " \u00B7 ${shown.size} members", Modifier.padding(6.dp), fontSize = 13.sp, color = Color.Gray)
                       val desc = d.getString("desc").orEmpty()
                       if (desc.isNotEmpty() || admin) Text(desc.ifEmpty { "Add group description" }, Modifier.clickable(enabled = admin) { editing = desc }.padding(16.dp, 8.dp), color = if (desc.isEmpty()) green else Fg, fontSize = 14.sp)
+                      var find by remember { mutableStateOf<String?>(null) }
+                      val groupStatus = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+                          if (uri != null) Thread {
+                              val data = photoData(uri)
+                              runOnUiThread {
+                                  if (data == null) toast("Photo could not be added") else {
+                                      val post = db.document("status/$me")
+                                      val item = post.collection("s").document()
+                                      val only = mapOf("only" to members.filter { it != me })
+                                      val batch = db.batch()
+                                      batch.set(item, only + mapOf("src" to data, "at" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                                      batch.set(post, mapOf("items" to mapOf(item.id to (only + ("at" to System.currentTimeMillis()))),
+                                          "at" to com.google.firebase.firestore.FieldValue.serverTimestamp()), com.google.firebase.firestore.SetOptions.merge())
+                                      batch.commit().addOnSuccessListener { toast("Status added for members") }.addOnFailureListener { toast("Status not added") }
+                                  }
+                              }
+                          }.start()
+                      }
+                      Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                          listOfNotNull("Search" to { tab = "Members"; find = if (find == null) "" else null }, if (admin) "Add" to { adding = true } else null, "Status" to { groupStatus.launch("image/*") },
+                    "Share" to { startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, "Zappio group: $title. ${d.getString("desc").orEmpty()}"), "Share")) }).forEach { (label, act) ->
+                              Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                  Box(Modifier.size(64.dp, 48.dp).panel(24).clickable { act() }, Alignment.Center) { Text(when (label) { "Add" -> "+"; "Status" -> "\u25CE"; "Share" -> "\u21AA"; else -> "\uD83D\uDD0D" }, fontSize = 20.sp, color = Fg) }
+                                  Text(label, Modifier.padding(top = 6.dp), fontSize = 12.sp, color = Fg)
+                              }
+                          }
+                      }
+                      HorizontalDivider(color = Hair)
+                      find?.let { q -> OutlinedTextField(q, { find = it }, Modifier.fillMaxWidth().padding(16.dp, 6.dp), placeholder = { Text("Search members") }, singleLine = true) }
                       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                          listOf("Members", "Media").forEach { t -> TextButton({ tab = t }) { Text(t, color = if (tab == t) green else Color.Gray) } }
+                          listOf("Members", "Media", "Settings").forEach { t -> TextButton({ tab = t }) { Text(t, color = if (tab == t) green else Color.Gray) } }
                       }
                       if (tab == "Media") {
                           if (photos.isEmpty()) Text("No photos yet", Modifier.padding(24.dp), color = Color.Gray)
@@ -2365,16 +2643,35 @@ jobs:
                               }
                           }
                       }
-                      if (tab == "Members" && admin) TextButton({ adding = true }) { Text("+ Add members", color = green, fontSize = 16.sp) }
-                      if (tab == "Members") shown.forEach { u ->
-                          Row(Modifier.fillMaxWidth().padding(16.dp, 4.dp).panel().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                      var renaming by remember { mutableStateOf<String?>(null) }
+                      if (tab == "Settings" && admin) {
+                          TextButton({ renaming = title }) { Text("Change group name", color = green) }
+                          listOf("onlyAdmins" to "Only admins can send messages", "noLinks" to "Only admins can send links").forEach { (field, label) ->
+                              Row(Modifier.fillMaxWidth().padding(20.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                  Text(label, Modifier.weight(1f), color = Fg)
+                                  Switch(d.getBoolean(field) == true, { save(field, it) })
+                              }
+                          }
+                      }
+                      renaming?.let { text ->
+                          AlertDialog(onDismissRequest = { renaming = null }, title = { Text("Group name") },
+                              text = { OutlinedTextField(text, { renaming = it.take(40) }, singleLine = true) },
+                              confirmButton = { TextButton({ if (text.isNotBlank()) save("name", text.trim()); renaming = null }) { Text("Save") } })
+                      }
+                      if (tab == "Settings") TextButton({ ask = me }, Modifier.padding(16.dp)) { Text(if (community) "Leave community" else "Leave group", color = Color(0xFFE0083C)) }
+                      if (tab == "Members") Text("${shown.size} members", Modifier.fillMaxWidth().padding(16.dp, 8.dp), fontSize = 13.sp, color = Color.Gray)
+                      if (tab == "Members" && admin) Row(Modifier.fillMaxWidth().clickable { adding = true }.padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                          Box(Modifier.size(48.dp).background(green, CircleShape), Alignment.Center) { Text("+", fontSize = 24.sp, color = Ink) }
+                          Text("Add members", Modifier.padding(start = 16.dp), color = Fg, fontSize = 16.sp)
+                      }
+                      if (tab == "Members") shown.filter { name(it).contains(find.orEmpty(), true) }.forEach { u ->
+                          Row(Modifier.fillMaxWidth().padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
                               Avatar("", name(u))
                               Text(if (u == me) "You" else name(u), Modifier.weight(1f).padding(start = 12.dp), color = Fg)
                               if (u == owner || u in admins) Text(if (u == owner) "Owner" else "Group Admin", Modifier.background(MineBg, androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(8.dp, 4.dp), fontSize = 11.sp, color = green)
                               if (admin && u != me && u != owner) TextButton({ ask = u }) { Text("Remove") }
                           }
                       }
-                      TextButton({ ask = me }, Modifier.padding(16.dp)) { Text(if (community) "Leave community" else "Leave group", color = Color(0xFFE0083C)) }
                   }
               }
               }
@@ -3094,7 +3391,7 @@ jobs:
               val doc: String = "", val poll: List<String> = emptyList(), val exp: Long = 0, val cap: String = "", val call: String = "")
 
           fun phoneKey(v: String) = v.filter { it.isDigit() }.removePrefix("00").replace(Regex("^0(?=3)"), "92")
-              data class Group(val name: String, val type: String, val owner: String, val members: List<String>, val admins: List<String>)
+              data class Group(val name: String, val type: String, val owner: String, val members: List<String>, val admins: List<String>, val onlyAdmins: Boolean = false, val noLinks: Boolean = false)
 
           val auth get() = FirebaseAuth.getInstance()
           val db get() = FirebaseFirestore.getInstance()
@@ -3381,7 +3678,7 @@ jobs:
                           fun list(v: Any?) = (v as? List<*>)?.filterIsInstance<String>() ?: emptyList()
                           groups = q?.documents?.associate {
                               it.id to Group(it.getString("name") ?: "Group", it.getString("type") ?: "group",
-                                  it.getString("owner").orEmpty(), list(it.get("members")), list(it.get("admins")))
+                                  it.getString("owner").orEmpty(), list(it.get("members")), list(it.get("admins")), onlyAdmins = it.getBoolean("onlyAdmins") == true, noLinks = it.getBoolean("noLinks") == true)
                           } ?: emptyMap()
                       }
                       val k = db.document("calls/$me").addSnapshotListener { d, _ ->
@@ -3676,7 +3973,8 @@ jobs:
                           }
                       }
                       val group = groups[open]
-                      val canPost = group == null || group.type != "community" || group.owner == me || me in group.admins
+                      val boss = group != null && (group.owner == me || me in group.admins)
+                      val canPost = group == null || boss || (group.type != "community" && !group.onlyAdmins)
                       fun sendTo(target: String, extra: Map<String, Any>) {
                           val gr = groups[target]
                           val to = if (gr == null) mapOf("p" to listOf(me, target)) else mapOf("p" to gr.members, "g" to true, "n" to myName.orEmpty())
@@ -3690,7 +3988,7 @@ jobs:
                       LaunchedEffect(Unit) { db.document("card/$me/f/dp").get().addOnSuccessListener { dps[me] = it.getString("dp").orEmpty() } }
                       key(open) {
                           ChatScreen(me, open, title(open), thread, dps, group != null, canPost, people.filter { it !in groups }, { title(it) },
-                              { target, extra -> sendTo(target, extra) }) { chat = null; input = "" }
+                              { target, extra -> if (group?.noLinks == true && !boss && Regex("(?i)(https?://|www\\.|\\b\\w+\\.(com|net|org|pk|app|io|me)\\b)").containsMatchIn(extra["text"]?.toString().orEmpty())) toast("Only admins can send links") else sendTo(target, extra) }) { chat = null; input = "" }
                       }
                   }
               }
