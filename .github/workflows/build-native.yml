@@ -303,6 +303,7 @@ jobs:
               fun stop(): Pair<String, Long>? {
                   val r = rec ?: return null
                   rec = null
+                  if (pausedAt > 0L) { start += System.currentTimeMillis() - pausedAt; pausedAt = 0L }
                   val ok = try { r.stop(); true } catch (e: Exception) { false }
                   r.release()
                   val secs = minOf(180L, (System.currentTimeMillis() - start + 500) / 1000)
@@ -311,6 +312,18 @@ jobs:
               }
 
               var playing by androidx.compose.runtime.mutableStateOf("")
+              var speed by androidx.compose.runtime.mutableStateOf(1f)
+              private var pausedAt = 0L
+              fun pause(on: Boolean) {
+                  val r = rec ?: return
+                  if (Build.VERSION.SDK_INT < 24) return
+                  try {
+                      if (on) { r.pause(); pausedAt = System.currentTimeMillis() }
+                      else { r.resume(); start += System.currentTimeMillis() - pausedAt; pausedAt = 0L }
+                  } catch (e: Exception) { }
+              }
+              private fun rate() { if (Build.VERSION.SDK_INT >= 23) player?.let { try { it.playbackParams = it.playbackParams.setSpeed(speed) } catch (e: Exception) { } } }
+              fun faster() { speed = if (speed == 1f) 1.5f else if (speed == 1.5f) 2f else 1f; rate() }
               fun level(): Int = try { rec?.maxAmplitude ?: 0 } catch (e: Exception) { 0 }
               fun fraction(): Float = try { player?.let { it.currentPosition.toFloat() / maxOf(1, it.duration) } ?: 0f } catch (e: Exception) { 0f }
               fun halt() { player?.release(); player = null; playing = "" }
@@ -320,6 +333,7 @@ jobs:
                   try {
                       val f = File(app.cacheDir, "play_$id").apply { writeBytes(bytes(dataUrl)) }
                       player = MediaPlayer().apply { setDataSource(f.path); prepare(); setOnCompletionListener { playing = "" }; start() }
+                      rate()
                       playing = id
                   } catch (e: Exception) { player = null }
               }
@@ -827,7 +841,7 @@ jobs:
           import java.net.URL
 
           @Composable
-          fun GroupCallBar(me: String, gid: String, started: () -> Unit) {
+          fun MainActivity.GroupCallBar(me: String, gid: String, started: () -> Unit) {
               val context = LocalContext.current
               var live by remember { mutableStateOf(false) }
               var admin by remember { mutableStateOf(false) }
@@ -840,13 +854,15 @@ jobs:
                   onDispose { a.remove(); b.remove() }
               }
               fun open() = context.startActivity(Intent(context, GroupCallActivity::class.java).putExtra("gid", gid))
-              if (live) Button({ open() }, Modifier.fillMaxWidth().padding(12.dp, 4.dp)) { Text("Join group voice call") }
-              else if (admin) TextButton({
-                  FirebaseFirestore.getInstance().document("gcalls/$gid").set(mapOf("live" to true, "by" to me, "at" to System.currentTimeMillis()))
-                      .addOnSuccessListener { started(); open() }
-                      .addOnFailureListener { android.widget.Toast.makeText(context, "Call not started: " + it.message, android.widget.Toast.LENGTH_LONG).show() }
-              }, Modifier.fillMaxWidth()) { Text("Start group voice call") }
-          }
+                  if (live || admin) IconButton({
+                      if (live) open()
+                      else FirebaseFirestore.getInstance().document("gcalls/$gid").set(mapOf("live" to true, "by" to me, "at" to System.currentTimeMillis()))
+                          .addOnSuccessListener { started(); open() }
+                          .addOnFailureListener { android.widget.Toast.makeText(context, "Call not started: " + it.message, android.widget.Toast.LENGTH_LONG).show() }
+                  }, if (live) Modifier.background(Color(0xFF16A34A), androidx.compose.foundation.shape.CircleShape) else Modifier) {
+                      Icon(lineIcon("M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"), if (live) "Join call" else "Start group call", tint = if (live) Color.White else green)
+                  }
+              }
 
           class GroupCallActivity : ComponentActivity() {
               private val db get() = FirebaseFirestore.getInstance()
@@ -1513,7 +1529,7 @@ jobs:
                                       val prefs = getSharedPreferences("look", 0)
                                       var size by remember { mutableStateOf(prefs.getInt("size", 17)) }
                                       var wall by remember { mutableStateOf(prefs.getLong("wall", 0xFFEFE9E0)) }
-                                      Column(Modifier.fillMaxWidth().background(Color(wall)).padding(24.dp)) {
+                                      Column(Modifier.fillMaxWidth().background((if (dark && wall == 0xFFEFE9E0) Ink else Color(wall))).padding(24.dp)) {
                                           Text("This is how your messages look", Modifier.background(Ink, RoundedCornerShape(14.dp)).padding(12.dp), fontSize = size.sp, color = Fg)
                                       }
                                       heading("TEXT SIZE")
@@ -1754,6 +1770,7 @@ jobs:
           import androidx.compose.ui.graphics.StrokeCap
           import androidx.compose.ui.graphics.asImageBitmap
           import androidx.compose.ui.graphics.drawscope.Stroke
+          import androidx.compose.animation.core.animateFloat
           import androidx.compose.ui.layout.ContentScale
           import androidx.compose.ui.platform.LocalConfiguration
           import androidx.compose.ui.text.font.FontWeight
@@ -2001,7 +2018,10 @@ jobs:
               }
               DisposableEffect(Unit) { onDispose { voice.release() } }
               LaunchedEffect(voice.playing) { while (voice.playing.isNotEmpty()) { progress = voice.fraction(); delay(100) }; progress = 0f }
-              LaunchedEffect(recording) { levels.clear(); while (recording) { delay(100); levels.add(voice.level()) } }
+              var paused by remember { mutableStateOf(false) }
+              val loop = androidx.compose.animation.core.rememberInfiniteTransition(label = "rec")
+              val pulse by loop.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400)), label = "pulse")
+              LaunchedEffect(recording) { levels.clear(); paused = false; while (recording) { delay(100); if (!paused) levels.add(voice.level()) } }
 
               val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
                   if (uri != null) {
@@ -2012,7 +2032,7 @@ jobs:
                   if (ok) recording = voice.record() else toast("Microphone permission needed")
               }
 
-              Column(Modifier.fillMaxSize().background(Color(wall)).doodles()) {
+              Column(Modifier.fillMaxSize().background((if (dark && wall == 0xFFEFE9E0) Ink else Color(wall))).doodles()) {
                   selected?.let { m ->
                       var more by remember { mutableStateOf(false) }
                       Row(Modifier.fillMaxWidth().background(Ink).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2061,6 +2081,7 @@ jobs:
                           if (!isGroup && at > 0) Text(if (!away && now - at < 90000) "online" else "last seen " + whenText(at),
                               fontSize = 12.sp, maxLines = 1, color = Color.Gray)
                       }
+                      if (isGroup) GroupCallBar(me, peer) { sendTo(peer, mapOf("text" to "\uD83D\uDCDE Group voice call started. Open this chat to join.")) }
                       if (!isGroup) listOf(true, false).forEach { video ->
                           IconButton({
                               startActivity(Intent(this@ChatScreen, CallActivity::class.java).putExtra("peer", peer)
@@ -2097,7 +2118,6 @@ jobs:
                           }
                       }
                   }
-                  if (isGroup) GroupCallBar(me, peer) { sendTo(peer, mapOf("text" to "\uD83D\uDCDE Group voice call started. Open this chat to join.")) }
                   val newest = thread.lastOrNull()
                   LaunchedEffect(newest?.id) {
                       if (newest != null && (newest.from == me || rows.firstVisibleItemIndex <= 2)) rows.scrollToItem(0)
@@ -2193,10 +2213,11 @@ jobs:
                                           Row(verticalAlignment = Alignment.CenterVertically) {
                                               Box { Avatar(dps[m.from].orEmpty(), if (mine) "Me" else m.n.ifEmpty { name })
                                                   Icon(lineIcon("M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4"), null, Modifier.align(Alignment.BottomEnd).size(16.dp), tint = Color(0xFF007AFF)) }
-                                              Text(if (on) "\u275A\u275A" else "\u25B6", Modifier.clickable {
+                                              Box(Modifier.padding(horizontal = 10.dp).size(34.dp).background(green, CircleShape).clickable {
                                                   if (on) voice.halt() else voice.play(m.id, m.aud)
-                                              }.padding(12.dp), fontSize = 24.sp, color = Color.Gray)
+                                              }, Alignment.Center) { Text(if (on) "\u275A\u275A" else "\u25B6", fontSize = 13.sp, color = Color(0xFF0B0D12)) }
                                               Column {
+                                                  val bar = green
                                                   Canvas(Modifier.width(150.dp).height(28.dp)) {
                                                       val top = (m.wave.maxOrNull() ?: 1).coerceAtLeast(1)
                                                       val gap = size.width / 32
@@ -2205,11 +2226,11 @@ jobs:
                                                           val v = m.wave.getOrNull(n) ?: (10 + n * 37 % 44)
                                                           val h = (size.height * v / maxOf(top, 54)).coerceAtLeast(3.dp.toPx())
                                                           val x = gap * n + gap / 2
-                                                          drawLine(if (n / 32f < at) Color(0xFF555F66) else Color(0x66808890),
+                                                          drawLine(if (n / 32f < at) bar else Color(0x66808890),
                                                               Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), gap * 0.55f, StrokeCap.Round)
                                                       }
-                                                      drawCircle(Color(0xFF007AFF), 6.dp.toPx(), Offset(size.width * at, size.height / 2))
-                                                  }
+                                                      }
+                                                      if (on) Text(if (voice.speed == 1.5f) "1.5x" else "${voice.speed.toInt()}x", Modifier.padding(bottom = 2.dp).background(MineBg, RoundedCornerShape(8.dp)).clickable { voice.faster() }.padding(8.dp, 3.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = green)
                                                   Row(Modifier.width(150.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                                                       Text("%d:%02d".format(m.dur / 60, m.dur % 60), fontSize = 11.sp, color = Color.Gray)
                                                       stamp(Color.Gray)
@@ -2295,7 +2316,21 @@ jobs:
                   }
                   if (!canPost) Text("Only admins can post", Modifier.padding(16.dp), color = Color.Gray)
                   else Row(Modifier.padding(8.dp), verticalAlignment = Alignment.Bottom) {
-                      TextField(input, { input = it }, Modifier.weight(1f).border(1.dp, Hair, RoundedCornerShape(28.dp)),
+                      val gold = green
+                      if (recording) Row(Modifier.weight(1f).height(56.dp).background(Panel, RoundedCornerShape(28.dp)).border(1.dp, green.copy(alpha = 0.55f), RoundedCornerShape(28.dp)).padding(start = 16.dp),
+                          verticalAlignment = Alignment.CenterVertically) {
+                          Box(Modifier.size(9.dp).background(if (paused) green else Color(0xFFE11D48).copy(alpha = if (pulse < 0.5f) 1f else 0.35f), CircleShape))
+                          Text("%d:%02d".format(levels.size / 600, levels.size / 10 % 60), Modifier.padding(horizontal = 8.dp), fontSize = 13.sp, color = Fg)
+                          Canvas(Modifier.weight(1f).height(26.dp)) {
+                              val step = 5.5.dp.toPx()
+                              levels.takeLast((size.width / step).toInt()).forEachIndexed { n, v ->
+                                  val h = (size.height * v / 12000f).coerceIn(4.dp.toPx(), size.height)
+                                  drawLine(gold, Offset(n * step + step / 2, (size.height - h) / 2), Offset(n * step + step / 2, (size.height + h) / 2), 3.dp.toPx(), StrokeCap.Round)
+                              }
+                          }
+                          IconButton({ voice.stop(); recording = false }) { Icon(lineIcon("M6 6l12 12M18 6L6 18"), "Cancel", tint = Color(0xFFE11D48)) }
+                          if (android.os.Build.VERSION.SDK_INT >= 24) IconButton({ paused = !paused; voice.pause(paused) }) { Text(if (paused) "\u25B6" else "\u275A\u275A", color = Fg) }
+                      } else TextField(input, { input = it }, Modifier.weight(1f).border(1.dp, Hair, RoundedCornerShape(28.dp)),
                           shape = RoundedCornerShape(28.dp), maxLines = 4,
                           placeholder = { Text(if (recording) "Recording..." else "Message") },
                           colors = TextFieldDefaults.colors(focusedContainerColor = Ink, unfocusedContainerColor = Ink,
@@ -2322,7 +2357,9 @@ jobs:
                               reply = null
                               input = ""
                           } else mic.launch("android.permission.RECORD_AUDIO")
-                      }, Modifier.padding(start = 8.dp), shape = CircleShape, containerColor = green, contentColor = Ink) {
+                      }, Modifier.padding(start = 8.dp).drawBehind {
+                          if (recording && !paused) drawCircle(gold.copy(alpha = 0.7f * (1f - pulse)), size.minDimension / 2 * (1f + 0.7f * pulse), style = Stroke(2.dp.toPx()))
+                      }, shape = CircleShape, containerColor = green, contentColor = Ink) {
                           Icon(lineIcon(if (typed || recording) "M22 2L11 13M22 2l-7 20-4-9-9-4z"
                               else "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4"), "Send")
                       }
@@ -2619,7 +2656,7 @@ jobs:
                           listOfNotNull("Search" to { tab = "Members"; find = if (find == null) "" else null }, if (admin) "Add" to { adding = true } else null, "Status" to { groupStatus.launch("image/*") },
                     "Share" to { startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, "Zappio group: $title. ${d.getString("desc").orEmpty()}"), "Share")) }).forEach { (label, act) ->
                               Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                  Box(Modifier.size(64.dp, 48.dp).panel(24).clickable { act() }, Alignment.Center) { Text(when (label) { "Add" -> "+"; "Status" -> "\u25CE"; "Share" -> "\u21AA"; else -> "\uD83D\uDD0D" }, fontSize = 20.sp, color = Fg) }
+                                  Box(Modifier.size(64.dp, 48.dp).panel(24).clickable { act() }, Alignment.Center) { Icon(lineIcon(when (label) { "Add" -> "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"; "Status" -> "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 8v8M8 12h8"; "Share" -> "M12 16V3M7 8l5-5 5 5M5 13v8h14v-8"; else -> "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM21 21l-5-5" }), label, tint = green) }
                                   Text(label, Modifier.padding(top = 6.dp), fontSize = 12.sp, color = Fg)
                               }
                           }
